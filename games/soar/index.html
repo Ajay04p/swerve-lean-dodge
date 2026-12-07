@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#070b11" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="description" content="SOAR — Fly a real 3D animated Eagle over real-world Earth satellite & 3D elevation terrain (plus optional Google Maps Photorealistic 3D Tiles) using your phone gyroscope on TV." />
+  <title>SOAR — Real 3D Eagle Over Real Earth Maps</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:ital,wght@0,600;0,700;1,700&family=JetBrains+Mono:wght@500;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../../shared/sim-ui.css?v=11" />
+</head>
+<body>
+  <main id="app" class="sim-stage" aria-label="SOAR 3D Eagle Real Earth Flight Simulator">
+    <canvas id="gl-canvas" class="sim-canvas"></canvas>
+    <canvas id="hud-canvas" class="hud-canvas" aria-hidden="true"></canvas>
+    <div id="vignette" class="sim-vignette" aria-hidden="true"></div>
+    <div id="callout-stack" class="callout-stack" aria-live="polite"></div>
+
+    <!-- ACTIVE EAGLE FLIGHT HUD -->
+    <section id="hud" class="sim-hud hidden" aria-label="Eagle Flight Heads-Up Display">
+      <div class="hud-top-row">
+        <div class="hud-group">
+          <div class="hud-card">
+            <div class="hud-stat">
+              <span id="hud-place" class="hud-label">GRAND CANYON, USA</span>
+              <span id="hud-gps" class="gps-sub tabular">36.100°N · 112.113°W</span>
+            </div>
+            <div class="hud-divider" id="course-div-1"></div>
+            <div class="hud-stat" id="course-score-stat">
+              <span class="hud-label">SCORE</span>
+              <span id="hud-score" class="hud-value accent-gold tabular">0</span>
+            </div>
+            <div class="hud-divider" id="course-div-2"></div>
+            <div class="hud-stat" id="course-ring-stat">
+              <span class="hud-label">RINGS</span>
+              <span id="hud-rings" class="hud-value accent-cyan tabular">0</span>
+            </div>
+          </div>
+
+          <span id="hud-engine-pill" class="map-engine-pill">REAL SATELLITE 3D</span>
+        </div>
+
+        <div class="hud-group">
+          <button id="btn-cry" class="hud-btn" type="button" title="Eagle Cry (E)">CRY</button>
+          <button id="btn-cam" class="hud-btn" type="button" title="Switch Camera (C)">CAM: CHASE</button>
+          <button id="btn-recenter" class="hud-btn" type="button" title="Zero Gyro (R)">ZERO</button>
+          <button id="btn-mute" class="hud-btn" type="button" title="Toggle Sound (M)">SFX</button>
+          <button id="btn-pause" class="hud-btn" type="button" title="World Map &amp; Settings (P)">MAP</button>
+        </div>
+      </div>
+
+      <div class="hud-bottom-row">
+        <div class="pedal-zone">
+          <button id="btn-brake" class="pedal-btn pedal-brake" type="button" aria-label="Flare Wings and Brake">
+            <span class="pedal-title">FLARE</span>
+            <span class="pedal-sub">SLOW TURN</span>
+          </button>
+        </div>
+
+        <div class="cluster-bar" aria-label="Soaring Telemetry">
+          <div class="wheel-indicator" title="Eagle Bank Angle">
+            <svg id="eagle-bank-svg" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <path d="M4 20 Q11 12 18 17 Q25 12 32 20" stroke="#fbbf24" stroke-width="2.8" stroke-linecap="round" fill="none" />
+              <circle cx="18" cy="18" r="2.6" fill="#ffffff" />
+            </svg>
+          </div>
+
+          <div class="speed-readout">
+            <span id="hud-speed" class="speed-num tabular">88</span>
+            <span class="speed-unit">KM/H</span>
+          </div>
+
+          <div class="hud-divider"></div>
+
+          <div class="hud-stat">
+            <span class="hud-label">ALTITUDE AGL</span>
+            <span id="hud-alt" class="hud-value tabular">620 FT</span>
+          </div>
+
+          <div class="bar-gauge-wrap">
+            <div class="bar-gauge-row">
+              <span>WING STAMINA</span>
+              <span id="hud-stamina-txt" class="tabular">100%</span>
+            </div>
+            <div class="bar-track"><div id="bar-stamina" class="bar-fill rpm"></div></div>
+            <div class="bar-gauge-row">
+              <span>FLIGHT MODE</span>
+              <span id="hud-flight-state" class="tabular">GLIDING</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="pedal-zone">
+          <button id="btn-boost" class="pedal-btn pedal-boost" type="button" aria-label="Flap Wings and Climb">
+            <span class="pedal-title">FLAP</span>
+            <span class="pedal-sub">WING BOOST</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- START OVERLAY (OVER LIVE REAL-WORLD 3D EARTH) -->
+    <section id="screen-start" class="sim-overlay" aria-label="SOAR Start Screen">
+      <div class="overlay-top">
+        <a class="back-pill" href="../../?v=11">← ARCADE HUB</a>
+        <div class="cast-pill">REAL EARTH SATELLITE 3D · GOOGLE 3D TILES READY</div>
+      </div>
+
+      <div class="overlay-center">
+        <div class="rotate-banner">ROTATE PHONE SIDEWAYS TO SOAR LIKE AN EAGLE ON YOUR TV</div>
+        <div class="sim-eyebrow">ARTICULATED 3D BALD EAGLE · REAL GLOBAL ELEVATION &amp; SATELLITE DATA</div>
+        <h1 class="sim-title">SOAR</h1>
+        <p class="sim-subtitle">
+          Spread your wings over real Earth satellite &amp; 3D terrain data—or plug in a Google Maps 3D Tiles API key to fly between real photorealistic skyscrapers and landmarks. Catch rising golden thermals, tuck into 180 km/h dives, and search any place on Earth.
+        </p>
+
+        <!-- Real-World Landmark Quick Jump -->
+        <div id="start-landmarks" class="landmark-strip" role="group" aria-label="Choose Real-World Landmark"></div>
+
+        <!-- Search Any Address / City on Earth -->
+        <form id="start-search-form" class="map-search-row">
+          <input id="start-search-input" class="map-input" type="text" placeholder="Search any city, canyon, mountain, or address…" autocomplete="off" />
+          <button class="map-search-btn" type="submit">FLY THERE</button>
+        </form>
+        <div id="start-search-status" class="map-status-msg"></div>
+      </div>
+
+      <div class="overlay-bottom">
+        <div class="control-guide">
+          <div class="guide-chip">Tilt Phone · <kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> Bank &amp; Dive</div>
+          <div class="guide-chip">Right Thumb / <kbd>Space</kbd> Flap Wings</div>
+          <div class="guide-chip">Left Thumb / <kbd>S</kbd> Flare</div>
+          <div class="guide-chip"><kbd>C</kbd> Chase · Eagle POV · Scenic</div>
+        </div>
+
+        <div class="start-actions">
+          <div class="mode-pills" role="radiogroup" aria-label="Eagle Flight Mode">
+            <button class="mode-pill active" type="button" data-mode="free">FREE SOAR</button>
+            <button class="mode-pill" type="button" data-mode="course">RING COURSE</button>
+          </div>
+          <button id="btn-start" class="primary-cta soar" type="button">
+            <span>SPREAD WINGS</span>
+            <span aria-hidden="true">→</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- MAP, GOOGLE 3D TILES & FLIGHT SETTINGS MODAL -->
+    <div id="modal-pause" class="sim-modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="World Map and Flight Settings">
+      <div class="sim-modal">
+        <div class="modal-header">
+          <h2 class="modal-title">WORLD MAP &amp; WINGS</h2>
+          <button id="btn-resume-top" class="hud-btn" type="button">✕</button>
+        </div>
+
+        <!-- Jump to Any Real-World Location -->
+        <div class="setting-col">
+          <div class="setting-label">Fly Anywhere on Earth</div>
+          <div id="modal-landmarks" class="landmark-strip" style="margin-top: 2px;"></div>
+          <form id="modal-search-form" class="map-search-row" style="margin-top: 4px; max-width: none;">
+            <input id="modal-search-input" class="map-input" type="text" placeholder="Search city, landmark, or hometown…" autocomplete="off" />
+            <button class="map-search-btn" type="submit">TELEPORT</button>
+          </form>
+          <div id="modal-search-status" class="map-status-msg"></div>
+        </div>
+
+        <!-- Optional Google Maps Photorealistic 3D Tiles API Key -->
+        <div class="setting-col">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+            <div>
+              <div class="setting-label">Google Photorealistic 3D Maps (Optional)</div>
+              <div class="setting-desc">Paste a Google Maps Map Tiles API key for real 3D buildings &amp; cities (saved only in your browser).</div>
+            </div>
+            <span id="modal-engine-pill" class="map-engine-pill">FREE SATELLITE</span>
+          </div>
+          <div class="map-search-row" style="margin-top: 2px; max-width: none;">
+            <input id="input-google-key" class="map-input" type="password" placeholder="AIza… (Google Map Tiles API key)" autocomplete="off" />
+            <button id="btn-save-gkey" class="map-search-btn" type="button">ACTIVATE</button>
+            <button id="btn-clear-gkey" class="toggle-btn" type="button">FREE</button>
+          </div>
+          <div id="google-key-status" class="map-status-msg"></div>
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-label">Flight Mode</div>
+            <div class="setting-desc">Explore freely or chase glowing canyon rings</div>
+          </div>
+          <button id="btn-modal-mode" class="toggle-btn" type="button">FREE SOAR</button>
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-label">Camera View</div>
+            <div class="setting-desc">Chase Eagle, Eagle POV, or Wide Scenic Panorama</div>
+          </div>
+          <button id="btn-modal-cam" class="toggle-btn" type="button">CHASE</button>
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-label">Wing Sensitivity</div>
+            <div class="setting-desc">Phone tilt responsiveness</div>
+          </div>
+          <input id="input-sens" class="range-input" type="range" min="0.6" max="1.7" step="0.05" value="1.0" />
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-label">Invert Pitch</div>
+            <div class="setting-desc">OFF = Yoke (pull back to climb) · ON = Reverse</div>
+          </div>
+          <button id="toggle-invert" class="toggle-btn" type="button">OFF</button>
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-label">Calibrate Phone Sensors</div>
+            <div class="setting-desc">Open live horizon calibration &amp; reverse-steer check</div>
+          </div>
+          <button id="btn-modal-recenter" class="toggle-btn" type="button">CALIBRATE</button>
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-label">Fullscreen / Landscape Lock</div>
+            <div class="setting-desc">Best for casting to TV or monitor</div>
+          </div>
+          <button id="btn-fullscreen" class="toggle-btn" type="button">EXPAND</button>
+        </div>
+
+        <div class="modal-actions">
+          <a class="secondary-cta" href="../../?v=11">← ARCADE HUB</a>
+          <button id="btn-resume" class="primary-cta soar" type="button">RESUME FLIGHT</button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script type="module" src="./game.js?v=11"></script>
+</body>
+</html>

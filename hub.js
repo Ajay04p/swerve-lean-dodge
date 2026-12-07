@@ -1,6 +1,7 @@
 // MOTION ARCADE HUB — Ambient 3D backdrop, high-score sync, and shared camera toggle
 
 const KEYS = {
+  soarBest: 'soar_high_score',
   apexBest: 'apex_high_score',
   aeroBest: 'aero_high_score',
   slashBest: 'slash_high_score',
@@ -35,18 +36,20 @@ function writeStr(key, value) {
 }
 
 function initHubUI() {
+  const soarBest = readInt(KEYS.soarBest);
   const apexBest = readInt(KEYS.apexBest);
   const aeroBest = readInt(KEYS.aeroBest);
   const slashBest = readInt(KEYS.slashBest);
   const swerveBest = readInt(KEYS.swerveBest);
   const strikeBest = readInt(KEYS.strikeBest);
-  const totalBest = apexBest + aeroBest + slashBest + swerveBest + strikeBest;
+  const totalBest = soarBest + apexBest + aeroBest + slashBest + swerveBest + strikeBest;
 
   const setBadge = (id, val) => {
     const el = document.getElementById(id);
     if (el) el.textContent = val > 0 ? `BEST ${val.toLocaleString()}` : 'NEW';
   };
 
+  setBadge('badge-best-soar', soarBest);
   setBadge('badge-best-apex', apexBest);
   setBadge('badge-best-aero', aeroBest);
   setBadge('badge-best-slash', slashBest);

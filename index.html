@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:ital,wght@0,600;0,700;1,700&family=JetBrains+Mono:wght@500;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./hub.css?v=9" />
+  <link rel="stylesheet" href="./hub.css?v=11" />
 </head>
 <body>
   <canvas id="hub-bg-canvas" class="hub-bg-canvas" aria-hidden="true"></canvas>
@@ -39,18 +39,69 @@
       <h1 class="hub-title">PLAY WITH YOUR MOTION.</h1>
       <div class="hub-slash" aria-hidden="true"></div>
       <p class="hub-desc">
-        Cast your phone screen to a TV and hold it like a real steering wheel or flight yoke in 3D WebGL—or step in front of your camera to slice, lean, and punch 100% on-device.
+        Cast your phone screen to a TV to soar as a 3D eagle over real Earth satellite &amp; Google 3D Maps, drive coastal highways, or pilot a jet—plus on-device camera games.
       </p>
     </section>
 
     <main>
       <div class="section-head">
         <h2 class="section-title">NEW · PHONE SENSOR 3D SIMS (TV CAST READY)</h2>
-        <span class="section-meta">Hold phone sideways · Gyro + Accelerometer</span>
+        <span class="section-meta">Hold phone sideways · Interactive Calibration · 3 Sims Live</span>
       </div>
 
       <div class="sims-grid">
-        <!-- Sim 1: APEX (3D Real Driving Sim) -->
+        <!-- Sim 1: SOAR (Real 3D Eagle Over Real Earth Maps) -->
+        <article class="game-card card-soar">
+          <div class="card-art art-soar">
+            <span class="card-live-badge">NEW · REAL EARTH</span>
+            <span id="badge-best-soar" class="card-best-badge tabular">NEW</span>
+            <svg viewBox="0 0 460 180" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <!-- Sunlit Real Grand Canyon Layers -->
+              <circle cx="366" cy="48" r="24" fill="#fff3c4" fill-opacity="0.92" />
+              <path d="M0 96 L84 72 L166 102 L262 66 L354 96 L460 68 L460 180 L0 180 Z" fill="#9c5b34" />
+              <path d="M0 120 L110 96 L216 126 L328 88 L460 118 L460 180 L0 180 Z" fill="#703d22" />
+              <!-- Colorado River Gorge -->
+              <path d="M180 122 Q232 142 204 180 L256 180 Q276 144 234 122 Z" fill="#1e7aa8" fill-opacity="0.88" />
+              <!-- Rising Golden Thermal Rings -->
+              <ellipse cx="348" cy="126" rx="28" ry="8" stroke="#fde68a" stroke-opacity="0.65" stroke-width="2" />
+              <ellipse cx="348" cy="108" rx="34" ry="9" stroke="#fde68a" stroke-opacity="0.45" stroke-width="1.6" />
+              <!-- Soaring Articulated Bald Eagle -->
+              <g transform="translate(208 82) rotate(-10)">
+                <!-- Left & Right Spread Wings with Splayed Primary Feathers -->
+                <path d="M-10 4 Q-58 -24 -120 -6 L-114 4 L-124 10 L-108 14 L-112 22 L-64 18 L-10 14 Z" fill="#3e2717" stroke="#6b4428" stroke-width="1.4" />
+                <path d="M10 4 Q58 -24 120 -6 L114 4 L124 10 L108 14 L112 22 L64 18 L10 14 Z" fill="#3e2717" stroke="#6b4428" stroke-width="1.4" />
+                <!-- Body & White Tail Fan -->
+                <ellipse cx="0" cy="8" rx="14" ry="18" fill="#4b301c" />
+                <path d="M-12 22 L0 44 L12 22 Z" fill="#f5f3eb" />
+                <!-- Iconic Snow-White Head & Golden Hooked Beak -->
+                <circle cx="0" cy="-12" r="10.5" fill="#f8f6f0" />
+                <path d="M-4 -20 L0 -32 L4 -20 Z" fill="#f5b82e" />
+              </g>
+            </svg>
+          </div>
+
+          <div class="card-body">
+            <div class="card-title-row">
+              <h3 class="card-title">SOAR</h3>
+              <span class="card-mode">EAGLE · REAL EARTH</span>
+            </div>
+            <p class="card-desc">
+              Fly an articulated 3D Bald Eagle over real-world satellite &amp; 3D elevation maps—Grand Canyon, Yosemite, Swiss Alps, Golden Gate, or search your own hometown. Supports optional Google Photorealistic 3D Maps!
+            </p>
+            <div class="tag-row">
+              <span class="tag">REAL EARTH 3D</span>
+              <span class="tag">GOOGLE 3D TILES</span>
+              <span class="tag">SEARCH ANYWHERE</span>
+              <span class="tag">THERMALS</span>
+            </div>
+            <a class="play-cta cta-soar" href="./games/soar/?v=11">
+              <span>FLY EAGLE</span>
+              <span aria-hidden="true">→</span>
+            </a>
+          </div>
+        </article>
+
+        <!-- Sim 2: APEX (3D Real Driving Sim) -->
         <article class="game-card card-apex">
           <div class="card-art art-apex">
             <span class="card-live-badge">NEW · 3D WEBGL</span>
@@ -338,6 +389,6 @@
     </footer>
   </div>
 
-  <script type="module" src="./hub.js?v=9"></script>
+  <script type="module" src="./hub.js?v=11"></script>
 </body>
 </html>

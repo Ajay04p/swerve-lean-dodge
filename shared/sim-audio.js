@@ -462,4 +462,144 @@ export class SimAudioEngine {
     osc.start(now);
     osc.stop(now + 0.12);
   }
+
+  // ==================== EAGLE NATURE WIND & CRY (SOAR) ====================
+
+  startEagleWind() {
+    if (!this.unlock() || this.eagleRunning || !this.noiseBuffer) return;
+    const ctx = this.ctx;
+
+    // High-altitude alpine rushing wind
+    const windSrc = ctx.createBufferSource();
+    windSrc.buffer = this.noiseBuffer;
+    windSrc.loop = true;
+
+    const windFilter = ctx.createBiquadFilter();
+    windFilter.type = 'bandpass';
+    windFilter.frequency.value = 420;
+    windFilter.Q.value = 1.1;
+
+    const windGain = ctx.createGain();
+    windGain.gain.value = 0.001;
+    windSrc.connect(windFilter).connect(windGain).connect(this.master);
+
+    // Warm harmonic thermal updraft hum
+    const thermalOsc = ctx.createOscillator();
+    thermalOsc.type = 'sine';
+    thermalOsc.frequency.value = 220;
+    const thermalOsc2 = ctx.createOscillator();
+    thermalOsc2.type = 'triangle';
+    thermalOsc2.frequency.value = 330;
+    const thermalGain = ctx.createGain();
+    thermalGain.gain.value = 0.0001;
+    thermalOsc.connect(thermalGain);
+    thermalOsc2.connect(thermalGain);
+    thermalGain.connect(this.master);
+
+    windSrc.start();
+    thermalOsc.start();
+    thermalOsc2.start();
+
+    this.eagleNodes = { windSrc, windFilter, windGain, thermalOsc, thermalOsc2, thermalGain };
+    this.eagleRunning = true;
+  }
+
+  updateEagleWind({ speedNorm = 0.35, inThermal = false, paused = false }) {
+    if (!this.eagleRunning || !this.eagleNodes || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const n = this.eagleNodes;
+
+    if (paused) {
+      n.windGain.gain.setTargetAtTime(0.0001, now, 0.07);
+      n.thermalGain.gain.setTargetAtTime(0.0001, now, 0.07);
+      return;
+    }
+
+    const windVol = 0.03 + speedNorm * speedNorm * 0.17;
+    n.windGain.gain.setTargetAtTime(windVol, now, 0.08);
+    n.windFilter.frequency.setTargetAtTime(260 + speedNorm * 1150, now, 0.08);
+    n.windFilter.Q.setTargetAtTime(0.9 + speedNorm * 1.4, now, 0.08);
+
+    n.thermalGain.gain.setTargetAtTime(inThermal ? 0.065 : 0.0001, now, 0.1);
+    n.thermalOsc.frequency.setTargetAtTime(inThermal ? 246 : 210, now, 0.12);
+    n.thermalOsc2.frequency.setTargetAtTime(inThermal ? 369 : 315, now, 0.12);
+  }
+
+  stopEagleWind() {
+    if (!this.eagleRunning || !this.eagleNodes) return;
+    try {
+      this.eagleNodes.windSrc.stop();
+      this.eagleNodes.thermalOsc.stop();
+      this.eagleNodes.thermalOsc2.stop();
+    } catch {}
+    this.eagleNodes = null;
+    this.eagleRunning = false;
+  }
+
+  wingFlap() {
+    if (this.muted || !this.unlock() || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+    // Soft feathered air-whoosh downstroke
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const filt = this.ctx.createBiquadFilter();
+    filt.type = 'lowpass';
+    filt.frequency.setValueAtTime(420, now);
+    filt.frequency.exponentialRampToValueAtTime(110, now + 0.24);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.005, now);
+    g.gain.linearRampToValueAtTime(0.24, now + 0.06);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+    src.connect(filt).connect(g).connect(this.master);
+    src.start(now);
+    src.stop(now + 0.28);
+    this.vibrate(10);
+  }
+
+  eagleCry() {
+    if (this.muted || !this.unlock()) return;
+    const now = this.ctx.currentTime;
+    // Iconic soaring hawk/eagle high descending screech with slight vibrato & rasp
+    const osc = this.ctx.createOscillator();
+    const osc2 = this.ctx.createOscillator();
+    const lfo = this.ctx.createOscillator();
+    const lfoGain = this.ctx.createGain();
+    const filt = this.ctx.createBiquadFilter();
+    const g = this.ctx.createGain();
+
+    osc.type = 'sawtooth';
+    osc2.type = 'triangle';
+    osc.frequency.setValueAtTime(2750, now);
+    osc.frequency.exponentialRampToValueAtTime(3250, now + 0.12);
+    osc.frequency.exponentialRampToValueAtTime(1680, now + 0.72);
+
+    osc2.frequency.setValueAtTime(1375, now);
+    osc2.frequency.exponentialRampToValueAtTime(1625, now + 0.12);
+    osc2.frequency.exponentialRampToValueAtTime(840, now + 0.72);
+
+    lfo.frequency.value = 26;
+    lfoGain.gain.value = 55;
+    lfo.connect(lfoGain).connect(osc.frequency);
+
+    filt.type = 'bandpass';
+    filt.frequency.setValueAtTime(2600, now);
+    filt.frequency.exponentialRampToValueAtTime(1600, now + 0.72);
+    filt.Q.value = 3.2;
+
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.16, now + 0.07);
+    g.gain.setValueAtTime(0.14, now + 0.35);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.76);
+
+    osc.connect(filt);
+    osc2.connect(filt);
+    filt.connect(g).connect(this.master);
+
+    osc.start(now);
+    osc2.start(now);
+    lfo.start(now);
+    osc.stop(now + 0.78);
+    osc2.stop(now + 0.78);
+    lfo.stop(now + 0.78);
+  }
 }
