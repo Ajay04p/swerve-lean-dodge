@@ -2,8 +2,9 @@
 // Powered by Three.js + shared PhoneMotionController + SimAudioEngine.
 
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.168.0/build/three.module.js';
-import { PhoneMotionController } from '../../shared/sensors.js?v=9';
-import { SimAudioEngine } from '../../shared/sim-audio.js?v=9';
+import { PhoneMotionController } from '../../shared/sensors.js?v=10';
+import { SimAudioEngine } from '../../shared/sim-audio.js?v=10';
+import { SensorCalibrationWizard } from '../../shared/calibration.js?v=10';
 
 const STORAGE_BEST_KEY = 'apex_high_score';
 const STORAGE_AUTOGAS_KEY = 'apex_autogas';
@@ -1061,12 +1062,30 @@ class ApexGame {
       });
     });
 
-    startBtn.addEventListener('click', async () => {
+    this.calibration = new SensorCalibrationWizard({
+      motion: this.motion,
+      audio: this.audio,
+      type: 'driving',
+      accent: 'apex',
+      onComplete: () => {
+        if (this.state === 'paused') {
+          this.togglePause(false);
+          this._spawnCallout('WHEEL CALIBRATED', 'cyan');
+        } else {
+          this.startRun();
+        }
+      },
+    });
+
+    startBtn.addEventListener('click', () => {
       this.audio.unlock();
       this.audio.click();
-      await this.motion.requestPermissionAndStart();
-      this.motion.calibrate();
-      this.startRun();
+      document.getElementById('screen-start').classList.add('hidden');
+      this.calibration.open({
+        onCancel: () => {
+          document.getElementById('screen-start').classList.remove('hidden');
+        },
+      });
     });
 
     // Camera switcher
@@ -1078,14 +1097,22 @@ class ApexGame {
     document.getElementById('btn-cam').addEventListener('click', cycleCam);
     document.getElementById('btn-modal-cam').addEventListener('click', cycleCam);
 
-    // Recenter wheel
+    // Quick mid-drive HUD zero + Full Calibration Wizard from Pause Modal
     const recenter = () => {
       this.audio.click();
       this.motion.calibrate();
-      this._spawnCallout('WHEEL CALIBRATED', 'cyan');
+      this._spawnCallout('WHEEL ZEROED', 'cyan');
     };
     document.getElementById('btn-recenter').addEventListener('click', recenter);
-    document.getElementById('btn-modal-recenter').addEventListener('click', recenter);
+    document.getElementById('btn-modal-recenter').addEventListener('click', () => {
+      this.audio.click();
+      document.getElementById('modal-pause').classList.add('hidden');
+      this.calibration.open({
+        onCancel: () => {
+          document.getElementById('modal-pause').classList.remove('hidden');
+        },
+      });
+    });
 
     // Mute
     const muteBtn = document.getElementById('btn-mute');

@@ -2,8 +2,9 @@
 // Powered by Three.js + shared PhoneMotionController + SimAudioEngine + Fighter Glass HUD.
 
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.168.0/build/three.module.js';
-import { PhoneMotionController } from '../../shared/sensors.js?v=9';
-import { SimAudioEngine } from '../../shared/sim-audio.js?v=9';
+import { PhoneMotionController } from '../../shared/sensors.js?v=10';
+import { SimAudioEngine } from '../../shared/sim-audio.js?v=10';
+import { SensorCalibrationWizard } from '../../shared/calibration.js?v=10';
 
 const STORAGE_BEST_KEY = 'aero_high_score';
 
@@ -601,12 +602,30 @@ class AeroGame {
       });
     });
 
-    document.getElementById('btn-start').addEventListener('click', async () => {
+    this.calibration = new SensorCalibrationWizard({
+      motion: this.motion,
+      audio: this.audio,
+      type: 'flying',
+      accent: 'aero',
+      onComplete: () => {
+        if (this.state === 'paused') {
+          this.togglePause(false);
+          this._spawnCallout('FLIGHT YOKE CALIBRATED', 'cyan');
+        } else {
+          this.startRun();
+        }
+      },
+    });
+
+    document.getElementById('btn-start').addEventListener('click', () => {
       this.audio.unlock();
       this.audio.click();
-      await this.motion.requestPermissionAndStart();
-      this.motion.calibrate();
-      this.startRun();
+      document.getElementById('screen-start').classList.add('hidden');
+      this.calibration.open({
+        onCancel: () => {
+          document.getElementById('screen-start').classList.remove('hidden');
+        },
+      });
     });
 
     const cycleCam = () => {
@@ -623,7 +642,15 @@ class AeroGame {
       this._spawnCallout('FLIGHT YOKE ZEROED', 'cyan');
     };
     document.getElementById('btn-recenter').addEventListener('click', recenter);
-    document.getElementById('btn-modal-recenter').addEventListener('click', recenter);
+    document.getElementById('btn-modal-recenter').addEventListener('click', () => {
+      this.audio.click();
+      document.getElementById('modal-pause').classList.add('hidden');
+      this.calibration.open({
+        onCancel: () => {
+          document.getElementById('modal-pause').classList.remove('hidden');
+        },
+      });
+    });
 
     const muteBtn = document.getElementById('btn-mute');
     const syncMute = () => {

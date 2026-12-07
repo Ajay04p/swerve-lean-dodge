@@ -1,7 +1,7 @@
 // MOTION ARCADE — Shared Phone Gyroscope / Accelerometer Steering Wheel & Flight Yoke Engine
 // Gimbal-lock-free 3D gravity vector projection across landscape-left, landscape-right, and portrait.
-// Supports iOS 13+ permission prompts, Android sensors, Wake Lock, Fullscreen/Landscape helpers,
-// and seamless Keyboard / Touch / Gamepad fallback.
+// Features rolling-buffer calibration, stability detection, orientation-change handling,
+// reverse-steer / invert-pitch persistence, Wake Lock, and Keyboard/Gamepad fallback.
 
 const STORAGE_PREFIX = 'motion_sim_';
 
@@ -13,7 +13,7 @@ function degToRad(deg) {
   return (deg * Math.PI) / 180;
 }
 
-function getScreenAngle() {
+export function getScreenAngle() {
   if (window.screen && window.screen.orientation && typeof window.screen.orientation.angle === 'number') {
     return ((window.screen.orientation.angle % 360) + 360) % 360;
   }
@@ -30,26 +30,34 @@ export function isMobileDevice() {
 
 export class PhoneMotionController {
   constructor(options = {}) {
-    this.maxRollDeg = options.maxRollDeg ?? 36;
-    this.maxPitchDeg = options.maxPitchDeg ?? 28;
+    this.maxRollDeg = options.maxRollDeg ?? 34;
+    this.maxPitchDeg = options.maxPitchDeg ?? 26;
     this.deadzone = options.deadzone ?? 0.04;
     this.sensitivity = this._loadFloat('sensitivity', options.sensitivity ?? 1.0);
+    this.invertSteer = this._loadBool('invert_steer', options.invertSteer ?? false);
     this.invertPitch = this._loadBool('invert_pitch', options.invertPitch ?? false);
 
     this.sensorActive = false;
     this.hasMotionSamples = false;
     this.hasOrientationSamples = false;
+    this.sampleCount = 0;
+    this.lastSampleTime = 0;
     this.permissionState = 'prompt'; // 'prompt' | 'granted' | 'denied' | 'unsupported'
 
-    // Raw downward gravity vector in screen space (sx: right, sy: up, sz: out of screen)
+    // Raw downward gravity vector in device space
     this._rawDeviceG = { x: 0, y: -9.81, z: 0 };
     this._gravitySign = 1;
     this._gravitySignLocked = false;
 
+    // Rolling ring buffer of recent screen-space angles for jitter-free calibration & stillness detection
+    this._recentSamples = [];
+    this._maxRecentSamples = 18;
+
     // Neutral calibration angles (radians)
     this.neutralRollRad = 0;
-    this.neutralPitchRad = 0.72; // ~41 deg natural hold
+    this.neutralPitchRad = 0.72;
     this.calibrated = false;
+    this._pendingAutoCalibrate = false;
 
     // Raw & smoothed normalized outputs [-1, 1]
     this.rawRollRad = 0;
@@ -63,7 +71,7 @@ export class PhoneMotionController {
     this.touchBrake = false;
     this.touchGas = false;
     this.touchBoost = false;
-    this.touchSteerTarget = null; // optional drag steer on desktop/fallback
+    this.touchSteerTarget = null;
 
     this._wakeLock = null;
     this._boundMotion = this._onDeviceMotion.bind(this);
@@ -71,10 +79,15 @@ export class PhoneMotionController {
     this._boundKeyDown = this._onKeyDown.bind(this);
     this._boundKeyUp = this._onKeyUp.bind(this);
     this._boundVisibility = this._onVisibilityChange.bind(this);
+    this._boundOrientationChange = this._onScreenOrientationChange.bind(this);
 
     window.addEventListener('keydown', this._boundKeyDown);
     window.addEventListener('keyup', this._boundKeyUp);
     document.addEventListener('visibilitychange', this._boundVisibility);
+    window.addEventListener('orientationchange', this._boundOrientationChange);
+    if (window.screen && window.screen.orientation && window.screen.orientation.addEventListener) {
+      window.screen.orientation.addEventListener('change', this._boundOrientationChange);
+    }
   }
 
   _loadFloat(key, fallback) {
@@ -100,6 +113,13 @@ export class PhoneMotionController {
     this.sensitivity = clamp(Number(val) || 1.0, 0.55, 1.8);
     try {
       localStorage.setItem(STORAGE_PREFIX + 'sensitivity', String(this.sensitivity));
+    } catch {}
+  }
+
+  setInvertSteer(invert) {
+    this.invertSteer = Boolean(invert);
+    try {
+      localStorage.setItem(STORAGE_PREFIX + 'invert_steer', this.invertSteer ? '1' : '0');
     } catch {}
   }
 
@@ -138,7 +158,7 @@ export class PhoneMotionController {
       } else {
         this.permissionState = 'unsupported';
       }
-    } catch (err) {
+    } catch {
       this.permissionState = 'denied';
       granted = false;
     }
@@ -184,16 +204,19 @@ export class PhoneMotionController {
       if (!document.fullscreenElement && el.requestFullscreen) {
         await el.requestFullscreen();
       }
-    } catch {
-      // iOS Safari doesn't support full document fullscreen
-    }
+    } catch {}
     try {
       if (window.screen && window.screen.orientation && window.screen.orientation.lock) {
         await window.screen.orientation.lock('landscape');
       }
-    } catch {
-      // Orientation lock optional
-    }
+    } catch {}
+  }
+
+  _onScreenOrientationChange() {
+    // Re-evaluate gravity sign & clear old samples when phone rotates between portrait/landscape
+    this._gravitySignLocked = false;
+    this._recentSamples.length = 0;
+    this._pendingAutoCalibrate = true;
   }
 
   _onVisibilityChange() {
@@ -214,23 +237,25 @@ export class PhoneMotionController {
     this._rawDeviceG.y = y;
     this._rawDeviceG.z = z;
     this.hasMotionSamples = true;
+    this.sampleCount++;
+    this.lastSampleTime = performance.now();
     this._updateAnglesFromDeviceG(true);
   }
 
   _onDeviceOrientation(e) {
     if (e.beta === null || e.gamma === null) return;
     this.hasOrientationSamples = true;
-    // Prefer accelerationIncludingGravity when available because it never gimbal-locks near 90 deg
     if (this.hasMotionSamples) return;
 
     const betaRad = degToRad(e.beta);
     const gammaRad = degToRad(e.gamma);
-    // W3C standardized downward gravity vector in device frame
     this._rawDeviceG.x = Math.sin(gammaRad) * Math.cos(betaRad) * 9.81;
     this._rawDeviceG.y = -Math.sin(betaRad) * 9.81;
     this._rawDeviceG.z = -Math.cos(gammaRad) * Math.cos(betaRad) * 9.81;
     this._gravitySign = 1;
     this._gravitySignLocked = true;
+    this.sampleCount++;
+    this.lastSampleTime = performance.now();
     this._updateAnglesFromDeviceG(false);
   }
 
@@ -247,7 +272,6 @@ export class PhoneMotionController {
     if (angle === 180) {
       return { sx: -dx, sy: -dy, sz: dz };
     }
-    // Portrait
     return { sx: dx, sy: dy, sz: dz };
   }
 
@@ -259,7 +283,7 @@ export class PhoneMotionController {
     );
 
     if (autoDetectSign && !this._gravitySignLocked) {
-      // When holding phone facing you (vertical to flat), real gravity points down (-sy) and into back (-sz)
+      // When facing user (vertical to flat), real downward gravity has sy <= 0 and sz <= 0
       this._gravitySign = sy + sz > 0 ? -1 : 1;
       this._gravitySignLocked = true;
     }
@@ -274,24 +298,88 @@ export class PhoneMotionController {
 
     // Pitch angle (flight yoke): + when pulling top of phone toward you, - when pushing away
     this.rawPitchRad = Math.atan2(-gz, Math.max(0.05, -gy));
+
+    // Store in rolling buffer for jitter-free averaged calibration & stillness detection
+    this._recentSamples.push({ roll: this.rawRollRad, pitch: this.rawPitchRad });
+    if (this._recentSamples.length > this._maxRecentSamples) {
+      this._recentSamples.shift();
+    }
+
+    // Complete deferred auto-calibration once we have a few clean live samples
+    if (this._pendingAutoCalibrate && this._recentSamples.length >= 6) {
+      this._pendingAutoCalibrate = false;
+      this.calibrate();
+    }
+  }
+
+  isSteady() {
+    if (this._recentSamples.length < 8) return false;
+    let minR = Infinity;
+    let maxR = -Infinity;
+    let minP = Infinity;
+    let maxP = -Infinity;
+    for (const s of this._recentSamples) {
+      if (s.roll < minR) minR = s.roll;
+      if (s.roll > maxR) maxR = s.roll;
+      if (s.pitch < minP) minP = s.pitch;
+      if (s.pitch > maxP) maxP = s.pitch;
+    }
+    // Held within ~3.8 degrees of motion across recent samples
+    return (maxR - minR) < 0.068 && (maxP - minP) < 0.068;
   }
 
   calibrate() {
-    // Re-evaluate gravity sign using current comfortable facing-user hold
+    if (!this.hasLivePhoneSensor()) {
+      // No sensor data yet — defer calibration automatically to the first arriving batch of live samples
+      this._pendingAutoCalibrate = true;
+      return false;
+    }
+
     if (this.hasMotionSamples) {
       this._gravitySignLocked = false;
       this._updateAnglesFromDeviceG(true);
     }
-    this.neutralRollRad = this.rawRollRad;
-    this.neutralPitchRad = this.rawPitchRad;
+
+    if (this._recentSamples.length >= 3) {
+      let sumR = 0;
+      let sumP = 0;
+      for (const s of this._recentSamples) {
+        sumR += s.roll;
+        sumP += s.pitch;
+      }
+      this.neutralRollRad = sumR / this._recentSamples.length;
+      this.neutralPitchRad = sumP / this._recentSamples.length;
+    } else {
+      this.neutralRollRad = this.rawRollRad;
+      this.neutralPitchRad = this.rawPitchRad;
+    }
+
     this.calibrated = true;
+    this._pendingAutoCalibrate = false;
+    return true;
+  }
+
+  getTelemetry() {
+    const deltaRollDeg = ((this.rawRollRad - this.neutralRollRad) * 180) / Math.PI;
+    const deltaPitchDeg = ((this.rawPitchRad - this.neutralPitchRad) * 180) / Math.PI;
+    return {
+      usingSensors: this.hasLivePhoneSensor(),
+      source: this.hasMotionSamples ? 'motion' : this.hasOrientationSamples ? 'orientation' : 'none',
+      permissionState: this.permissionState,
+      calibrated: this.calibrated,
+      steady: this.isSteady(),
+      screenAngle: getScreenAngle(),
+      deltaRollDeg: this.invertSteer ? -deltaRollDeg : deltaRollDeg,
+      deltaPitchDeg: this.invertPitch ? -deltaPitchDeg : deltaPitchDeg,
+      steer: this.steer,
+      pitch: this.pitch,
+    };
   }
 
   _onKeyDown(e) {
     const k = e.key.toLowerCase();
     this.keys.add(k);
     if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) {
-      // Only prevent scroll during active play
       if (document.body.dataset.playing === '1') {
         e.preventDefault();
       }
@@ -307,7 +395,11 @@ export class PhoneMotionController {
   }
 
   hasLivePhoneSensor() {
-    return this.sensorActive && (this.hasMotionSamples || this.hasOrientationSamples);
+    return (
+      this.sensorActive &&
+      (this.hasMotionSamples || this.hasOrientationSamples) &&
+      performance.now() - this.lastSampleTime < 2500
+    );
   }
 
   update(dt) {
@@ -335,12 +427,15 @@ export class PhoneMotionController {
         normPitch = Math.sign(normPitch) * ((Math.abs(normPitch) - this.deadzone) / (1 - this.deadzone));
       }
 
-      // Mild non-linear response curve for crisp center precision & sharp full lock
       targetSteer = Math.sign(normRoll) * Math.pow(clamp(Math.abs(normRoll), 0, 1), 1.15);
       targetPitch = Math.sign(normPitch) * Math.pow(clamp(Math.abs(normPitch), 0, 1), 1.12);
+
+      if (this.invertSteer) {
+        targetSteer = -targetSteer;
+      }
     }
 
-    // 2. Gamepad API support (Bonus: works with Bluetooth steering wheels / controllers too!)
+    // 2. Gamepad API support
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
     for (const pad of pads) {
       if (!pad) continue;
@@ -349,7 +444,7 @@ export class PhoneMotionController {
       break;
     }
 
-    // 3. Keyboard overrides (always work on desktop/laptop)
+    // 3. Keyboard overrides
     const left = this.keys.has('arrowleft') || this.keys.has('a');
     const right = this.keys.has('arrowright') || this.keys.has('d');
     const up = this.keys.has('arrowup') || this.keys.has('w');
@@ -358,10 +453,9 @@ export class PhoneMotionController {
     if (left && !right) targetSteer = -1;
     else if (right && !left) targetSteer = 1;
 
-    if (up && !down) targetPitch = -1; // W / Up = nose down (or gas in driving)
-    else if (down && !up) targetPitch = 1; // S / Down = pull up (or brake in driving)
+    if (up && !down) targetPitch = -1;
+    else if (down && !up) targetPitch = 1;
 
-    // Optional pointer/touch steer override
     if (this.touchSteerTarget !== null) {
       targetSteer = clamp(this.touchSteerTarget, -1, 1);
     }
@@ -390,6 +484,10 @@ export class PhoneMotionController {
     window.removeEventListener('keydown', this._boundKeyDown);
     window.removeEventListener('keyup', this._boundKeyUp);
     document.removeEventListener('visibilitychange', this._boundVisibility);
+    window.removeEventListener('orientationchange', this._boundOrientationChange);
+    if (window.screen && window.screen.orientation && window.screen.orientation.removeEventListener) {
+      window.screen.orientation.removeEventListener('change', this._boundOrientationChange);
+    }
     if (this._wakeLock) {
       this._wakeLock.release().catch(() => {});
       this._wakeLock = null;
