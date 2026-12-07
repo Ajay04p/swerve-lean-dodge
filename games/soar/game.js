@@ -1,29 +1,88 @@
-// SOAR — Real 3D Articulated Bald Eagle Flying Over Real Earth Satellite + 3D Elevation Data
-// Optional Google Maps Photorealistic 3D Tiles upgrade via user-supplied local API key.
-// Powered by Three.js + shared PhoneMotionController + SensorCalibrationWizard + SimAudioEngine.
+// SOAR — Photorealistic 3D Bald Eagle Flying Over High-Res Real Earth Satellite + 3D Elevation Maps
+// Features studio feather PBR textures, smooth vertex-skinned airfoil wings, physical Rayleigh/Mie Sky shader,
+// photographic cumulus cloud sprites, Zoom 14/15 real satellite & DEM terrain, and optional Google 3D Tiles.
 
-import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.168.0/build/three.module.js';
-import { PhoneMotionController } from '../../shared/sensors.js?v=11';
-import { SimAudioEngine } from '../../shared/sim-audio.js?v=11';
-import { SensorCalibrationWizard } from '../../shared/calibration.js?v=11';
+import * as THREE from 'three';
+import { Sky } from 'three/addons/objects/Sky.js';
+import { PhoneMotionController } from '../../shared/sensors.js?v=12';
+import { SimAudioEngine } from '../../shared/sim-audio.js?v=12';
+import { SensorCalibrationWizard } from '../../shared/calibration.js?v=12';
 
 const STORAGE_BEST_KEY = 'soar_high_score';
 const STORAGE_GKEY = 'soar_google_3dtiles_key';
 
-const TILE_ZOOM = 13;
-const TILE_GRID_RADIUS = 2; // 5x5 = 25 streaming real-world tiles (~19km x 19km visible!)
-const TILE_SEGMENTS = 32; // 33x33 elevation grid per tile
-const ELEV_EXAGGERATION = 1.15;
+// High-definition Zoom 14 terrain (~1.95 km per tile) draped with 2x2 Zoom 15 satellite (512x512 crisp detail!)
+const TILE_ZOOM = 14;
+const TILE_GRID_RADIUS = 2; // 5x5 = 25 HD tiles (~10 km x 10 km sharp world around eagle)
+const TILE_SEGMENTS = 32; // 33x33 crisp real cliff elevation vertices per tile (fast 60 FPS on mobile)
+const ELEV_EXAGGERATION = 1.18;
 
 const CAMERA_MODES = ['CHASE', 'EAGLE POV', 'SCENIC'];
 
+const LIGHTING_PRESETS = [
+  {
+    name: 'GOLDEN',
+    elevationDeg: 13,
+    azimuthDeg: 145,
+    turbidity: 4.8,
+    rayleigh: 1.9,
+    mieCoefficient: 0.006,
+    mieDirectionalG: 0.84,
+    sunColor: 0xffe4b8,
+    sunIntensity: 2.7,
+    hemiSky: 0xaad2f5,
+    hemiGround: 0x87684b,
+    hemiIntensity: 1.35,
+    fogColor: 0xc9d7e3,
+    fogDensity: 0.00016,
+    cloudTint: 0xfff3e0,
+    exposure: 1.04,
+  },
+  {
+    name: 'DAY',
+    elevationDeg: 44,
+    azimuthDeg: 165,
+    turbidity: 2.2,
+    rayleigh: 1.15,
+    mieCoefficient: 0.0035,
+    mieDirectionalG: 0.78,
+    sunColor: 0xfffaf0,
+    sunIntensity: 2.9,
+    hemiSky: 0xc7e6ff,
+    hemiGround: 0x756c5c,
+    hemiIntensity: 1.4,
+    fogColor: 0xb7d5ec,
+    fogDensity: 0.00014,
+    cloudTint: 0xffffff,
+    exposure: 0.98,
+  },
+  {
+    name: 'SUNSET',
+    elevationDeg: 5.5,
+    azimuthDeg: 130,
+    turbidity: 8.0,
+    rayleigh: 2.9,
+    mieCoefficient: 0.01,
+    mieDirectionalG: 0.88,
+    sunColor: 0xffa66b,
+    sunIntensity: 2.5,
+    hemiSky: 0xe09b82,
+    hemiGround: 0x634438,
+    hemiIntensity: 1.25,
+    fogColor: 0xc49582,
+    fogDensity: 0.00019,
+    cloudTint: 0xffd2b3,
+    exposure: 1.08,
+  },
+];
+
 const LANDMARKS = [
-  { id: 'grand-canyon', name: 'GRAND CANYON, USA', short: 'GRAND CANYON', lat: 36.0998, lon: -112.1125, startAgl: 260, heading: 0.45 },
-  { id: 'yosemite', name: 'YOSEMITE VALLEY, USA', short: 'YOSEMITE', lat: 37.7459, lon: -119.5332, startAgl: 280, heading: -0.9 },
-  { id: 'alps', name: 'MATTERHORN, SWISS ALPS', short: 'SWISS ALPS', lat: 45.9763, lon: 7.6586, startAgl: 290, heading: 0.3 },
-  { id: 'sf', name: 'GOLDEN GATE, SAN FRANCISCO', short: 'SAN FRANCISCO', lat: 37.8199, lon: -122.4783, startAgl: 240, heading: 2.8 },
-  { id: 'fuji', name: 'MOUNT FUJI, JAPAN', short: 'MOUNT FUJI', lat: 35.3606, lon: 138.7274, startAgl: 300, heading: 0.6 },
-  { id: 'rio', name: 'SUGARLOAF, RIO DE JANEIRO', short: 'RIO DE JANEIRO', lat: -22.9519, lon: -43.2105, startAgl: 250, heading: 1.1 },
+  { id: 'grand-canyon', name: 'GRAND CANYON, USA', short: 'GRAND CANYON', lat: 36.0998, lon: -112.1125, startAgl: 420, heading: 0.45 },
+  { id: 'yosemite', name: 'YOSEMITE VALLEY, USA', short: 'YOSEMITE', lat: 37.7459, lon: -119.5332, startAgl: 390, heading: -0.9 },
+  { id: 'alps', name: 'MATTERHORN, SWISS ALPS', short: 'SWISS ALPS', lat: 45.9763, lon: 7.6586, startAgl: 360, heading: 0.3 },
+  { id: 'sf', name: 'GOLDEN GATE, SAN FRANCISCO', short: 'SAN FRANCISCO', lat: 37.8199, lon: -122.4783, startAgl: 220, heading: 2.8 },
+  { id: 'fuji', name: 'MOUNT FUJI, JAPAN', short: 'MOUNT FUJI', lat: 35.3606, lon: 138.7274, startAgl: 340, heading: 0.6 },
+  { id: 'rio', name: 'SUGARLOAF, RIO DE JANEIRO', short: 'RIO DE JANEIRO', lat: -22.9519, lon: -43.2105, startAgl: 260, heading: 1.1 },
 ];
 
 function clamp(v, min, max) {
@@ -58,24 +117,6 @@ function formatGps(lat, lon) {
   return `${Math.abs(lat).toFixed(3)}°${ns} · ${Math.abs(lon).toFixed(3)}°${ew}`;
 }
 
-function createSkyTexture() {
-  const c = document.createElement('canvas');
-  c.width = 4;
-  c.height = 256;
-  const ctx = c.getContext('2d');
-  const grad = ctx.createLinearGradient(0, 0, 0, 256);
-  grad.addColorStop(0.0, '#0e4c9c');
-  grad.addColorStop(0.38, '#3b8ee0');
-  grad.addColorStop(0.76, '#9bd6ff');
-  grad.addColorStop(0.95, '#e8f4fc');
-  grad.addColorStop(1.0, '#d9e8f2');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 4, 256);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
 function loadCorsImage(url) {
   return new Promise((resolve, reject) => {
     const img = new Image();
@@ -86,7 +127,36 @@ function loadCorsImage(url) {
   });
 }
 
-// ==================== REAL-WORLD SATELLITE + 3D ELEVATION DEM STREAMER ====================
+// Procedural fine rocky micro-relief bump texture so close-up terrain cliffs catch sunlight sharply
+function createTerrainDetailBump() {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+  const img = ctx.createImageData(256, 256);
+  const d = img.data;
+  for (let y = 0; y < 256; y++) {
+    for (let x = 0; x < 256; x++) {
+      const n1 = Math.sin(x * 0.19 + Math.cos(y * 0.17) * 2.1) * 0.5 + 0.5;
+      const n2 = Math.cos(y * 0.37 - x * 0.29) * 0.5 + 0.5;
+      const grain = Math.random();
+      const v = Math.floor((n1 * 0.42 + n2 * 0.28 + grain * 0.3) * 255);
+      const idx = (y * 256 + x) * 4;
+      d[idx] = v;
+      d[idx + 1] = v;
+      d[idx + 2] = v;
+      d[idx + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(16, 16);
+  return tex;
+}
+
+// ==================== HIGH-DEF REAL-WORLD SATELLITE + 3D ELEVATION DEM STREAMER ====================
 class RealEarthTerrainManager {
   constructor(scene) {
     this.scene = scene;
@@ -98,7 +168,8 @@ class RealEarthTerrainManager {
     this.originTile = latLonToTileFloat(this.originLat, this.originLon, TILE_ZOOM);
     this.metersPerTile = this._calcMetersPerTile(this.originLat);
 
-    this.tiles = new Map(); // key "tx_ty" -> { tx, ty, mesh, heights, loadedDem, loadedSat, disposed }
+    this.detailBump = createTerrainDetailBump();
+    this.tiles = new Map();
     this.visible = true;
     this._demCanvas = document.createElement('canvas');
     this._demCanvas.width = 256;
@@ -154,19 +225,25 @@ class RealEarthTerrainManager {
     const needed = new Set();
     const maxTile = Math.pow(2, TILE_ZOOM);
 
+    // Spawn inner tiles first so sharpest terrain loads right beneath the eagle immediately
+    const coords = [];
     for (let dy = -TILE_GRID_RADIUS; dy <= TILE_GRID_RADIUS; dy++) {
       for (let dx = -TILE_GRID_RADIUS; dx <= TILE_GRID_RADIUS; dx++) {
-        const tx = ((curTx + dx) % maxTile + maxTile) % maxTile;
-        const ty = clamp(curTy + dy, 0, maxTile - 1);
-        const key = `${tx}_${ty}`;
-        needed.add(key);
-        if (!this.tiles.has(key)) {
-          this._spawnTile(tx, ty, key);
-        }
+        coords.push({ dx, dy, dist2: dx * dx + dy * dy });
+      }
+    }
+    coords.sort((a, b) => a.dist2 - b.dist2);
+
+    for (const { dx, dy, dist2 } of coords) {
+      const tx = ((curTx + dx) % maxTile + maxTile) % maxTile;
+      const ty = clamp(curTy + dy, 0, maxTile - 1);
+      const key = `${tx}_${ty}`;
+      needed.add(key);
+      if (!this.tiles.has(key)) {
+        this._spawnTile(tx, ty, key, dist2 <= 2);
       }
     }
 
-    // Evict far-away tiles to keep GPU memory low on phones
     for (const [key, tile] of this.tiles.entries()) {
       if (!needed.has(key)) {
         tile.disposed = true;
@@ -179,10 +256,9 @@ class RealEarthTerrainManager {
     }
   }
 
-  _spawnTile(tx, ty, key) {
+  _spawnTile(tx, ty, key, highResSat) {
     const size = this.metersPerTile;
-    // Use TILE_SEGMENTS + 2 so the outermost 1-ring forms a seamless vertical skirt hiding tile-edge cracks on steep cliffs
-    const meshSegs = TILE_SEGMENTS + 2;
+    const meshSegs = TILE_SEGMENTS + 2; // 1-ring perimeter skirt eliminates hairline seams
     const stride = meshSegs + 1;
     const geo = new THREE.PlaneGeometry(size, size, meshSegs, meshSegs);
     geo.rotateX(-Math.PI * 0.5);
@@ -190,15 +266,15 @@ class RealEarthTerrainManager {
     const posAttr = geo.attributes.position;
     const uvAttr = geo.attributes.uv;
     for (let r = 0; r <= meshSegs; r++) {
-      const clampedR = clamp(r - 1, 0, TILE_SEGMENTS);
-      const fz = clampedR / TILE_SEGMENTS;
+      const cr = clamp(r - 1, 0, TILE_SEGMENTS);
+      const fz = cr / TILE_SEGMENTS;
       const isSkirtR = r === 0 || r === meshSegs;
       for (let c = 0; c <= meshSegs; c++) {
-        const clampedC = clamp(c - 1, 0, TILE_SEGMENTS);
-        const fx = clampedC / TILE_SEGMENTS;
+        const cc = clamp(c - 1, 0, TILE_SEGMENTS);
+        const fx = cc / TILE_SEGMENTS;
         const isSkirt = isSkirtR || c === 0 || c === meshSegs;
         const idx = r * stride + c;
-        posAttr.setXYZ(idx, (fx - 0.5) * size, isSkirt ? -180 : 0, (fz - 0.5) * size);
+        posAttr.setXYZ(idx, (fx - 0.5) * size, isSkirt ? -220 : 0, (fz - 0.5) * size);
         uvAttr.setXY(idx, fx, 1 - fz);
       }
     }
@@ -206,13 +282,14 @@ class RealEarthTerrainManager {
     uvAttr.needsUpdate = true;
 
     const mat = new THREE.MeshStandardMaterial({
-      color: 0x7b8876,
-      roughness: 0.92,
-      metalness: 0.02,
+      color: 0x7e8378,
+      roughness: 0.9,
+      metalness: 0.03,
+      bumpMap: highResSat ? this.detailBump : null,
+      bumpScale: highResSat ? 2.0 : 0,
     });
     const mesh = new THREE.Mesh(geo, mat);
 
-    // Center of tile (tx + 0.5, ty + 0.5) in world meters relative to originTile
     const worldX = (tx + 0.5 - this.originTile.tx) * size;
     const worldZ = (ty + 0.5 - this.originTile.ty) * size;
     mesh.position.set(worldX, 0, worldZ);
@@ -231,7 +308,7 @@ class RealEarthTerrainManager {
     this.tiles.set(key, tile);
 
     this._loadTileDEM(tile);
-    this._loadTileSatellite(tile);
+    this._loadTileSatellite(tile, highResSat);
   }
 
   async _loadTileDEM(tile) {
@@ -250,11 +327,7 @@ class RealEarthTerrainManager {
         for (let c = 0; c <= TILE_SEGMENTS; c++) {
           const px = Math.min(255, Math.round((c / TILE_SEGMENTS) * 255));
           const pIdx = (py * 256 + px) * 4;
-          const R = data[pIdx];
-          const G = data[pIdx + 1];
-          const B = data[pIdx + 2];
-          // Mapzen Terrarium formula: meters = (R * 256 + G + B / 256) - 32768
-          const rawMeters = R * 256 + G + B / 256 - 32768;
+          const rawMeters = data[pIdx] * 256 + data[pIdx + 1] + data[pIdx + 2] / 256 - 32768;
           tile.heights[r * hStride + c] = Math.max(0, rawMeters) * ELEV_EXAGGERATION;
         }
       }
@@ -269,76 +342,75 @@ class RealEarthTerrainManager {
           const cc = clamp(c - 1, 0, TILE_SEGMENTS);
           const isSkirt = isSkirtR || c === 0 || c === meshSegs;
           const elev = tile.heights[cr * hStride + cc];
-          posAttr.setY(r * mStride + c, isSkirt ? elev - 180 : elev);
+          posAttr.setY(r * mStride + c, isSkirt ? elev - 220 : elev);
         }
       }
 
       posAttr.needsUpdate = true;
       tile.mesh.geometry.computeVertexNormals();
       tile.loadedDem = true;
-    } catch {
-      // Keep flat fallback gracefully on network hiccup
-    }
+    } catch {}
   }
 
-  async _loadTileSatellite(tile) {
-    // Stitch 2x2 Zoom (TILE_ZOOM + 1) Esri World Imagery tiles onto a crisp 512x512 aerial texture!
-    const satZoom = TILE_ZOOM + 1;
-    const baseX = tile.tx * 2;
-    const baseY = tile.ty * 2;
-    const subCoords = [
-      [0, 0, baseX, baseY],
-      [256, 0, baseX + 1, baseY],
-      [0, 256, baseX, baseY + 1],
-      [256, 256, baseX + 1, baseY + 1],
-    ];
+  async _loadTileSatellite(tile, highResSat) {
+    if (highResSat) {
+      // Stitch 2x2 Zoom 15 Esri World Imagery tiles onto a razor-sharp 512x512 texture (~3.8m/px!)
+      const satZoom = TILE_ZOOM + 1;
+      const baseX = tile.tx * 2;
+      const baseY = tile.ty * 2;
+      const subCoords = [
+        [0, 0, baseX, baseY],
+        [256, 0, baseX + 1, baseY],
+        [0, 256, baseX, baseY + 1],
+        [256, 256, baseX + 1, baseY + 1],
+      ];
 
-    try {
-      const imgs = await Promise.all(
-        subCoords.map(([, , sx, sy]) =>
-          loadCorsImage(
-            `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${satZoom}/${sy}/${sx}`
-          )
-        )
-      );
-      if (tile.disposed) return;
-
-      const canvas = document.createElement('canvas');
-      canvas.width = 512;
-      canvas.height = 512;
-      const ctx = canvas.getContext('2d');
-      imgs.forEach((img, idx) => {
-        ctx.drawImage(img, subCoords[idx][0], subCoords[idx][1], 256, 256);
-      });
-
-      const tex = new THREE.CanvasTexture(canvas);
-      tex.colorSpace = THREE.SRGBColorSpace;
-      tex.anisotropy = 8;
-      tex.wrapS = THREE.ClampToEdgeWrapping;
-      tex.wrapT = THREE.ClampToEdgeWrapping;
-
-      tile.mesh.material.color.setHex(0xffffff);
-      tile.mesh.material.map = tex;
-      tile.mesh.material.needsUpdate = true;
-      tile.loadedSat = true;
-    } catch {
-      // Fallback to single Z=13 satellite tile if Z=14 fails
       try {
-        const img = await loadCorsImage(
-          `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${TILE_ZOOM}/${tile.ty}/${tile.tx}`
+        const imgs = await Promise.all(
+          subCoords.map(([, , sx, sy]) =>
+            loadCorsImage(
+              `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${satZoom}/${sy}/${sx}`
+            )
+          )
         );
         if (tile.disposed) return;
-        const tex = new THREE.CanvasTexture(img);
+
+        const canvas = document.createElement('canvas');
+        canvas.width = 512;
+        canvas.height = 512;
+        const ctx = canvas.getContext('2d');
+        imgs.forEach((img, idx) => ctx.drawImage(img, subCoords[idx][0], subCoords[idx][1], 256, 256));
+
+        const tex = new THREE.CanvasTexture(canvas);
         tex.colorSpace = THREE.SRGBColorSpace;
+        tex.anisotropy = 8;
+        tex.wrapS = THREE.ClampToEdgeWrapping;
+        tex.wrapT = THREE.ClampToEdgeWrapping;
+
         tile.mesh.material.color.setHex(0xffffff);
         tile.mesh.material.map = tex;
         tile.mesh.material.needsUpdate = true;
         tile.loadedSat = true;
+        return;
       } catch {}
     }
+
+    // Outer tiles use fast crisp single Zoom 14 satellite tile
+    try {
+      const img = await loadCorsImage(
+        `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${TILE_ZOOM}/${tile.ty}/${tile.tx}`
+      );
+      if (tile.disposed) return;
+      const tex = new THREE.CanvasTexture(img);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 4;
+      tile.mesh.material.color.setHex(0xffffff);
+      tile.mesh.material.map = tex;
+      tile.mesh.material.needsUpdate = true;
+      tile.loadedSat = true;
+    } catch {}
   }
 
-  // Exact O(1) bilinear elevation lookup in world meters
   getElevationAt(wx, wz) {
     const txFloat = this.originTile.tx + wx / this.metersPerTile;
     const tyFloat = this.originTile.ty + wz / this.metersPerTile;
@@ -362,9 +434,7 @@ class RealEarthTerrainManager {
     const h01 = tile.heights[r1 * stride + c0];
     const h11 = tile.heights[r1 * stride + c1];
 
-    const hTop = h00 + (h10 - h00) * ux;
-    const hBot = h01 + (h11 - h01) * ux;
-    return hTop + (hBot - hTop) * uy;
+    return h00 + (h10 - h00) * ux + ((h01 + (h11 - h01) * ux) - (h00 + (h10 - h00) * ux)) * uy;
   }
 }
 
@@ -378,7 +448,6 @@ class Google3DTilesManager {
     this.wrapper = new THREE.Group();
     this.scene.add(this.wrapper);
     this.active = false;
-    this.apiKey = '';
   }
 
   async enable(apiKey, lat, lon) {
@@ -406,21 +475,15 @@ class Google3DTilesManager {
 
       tr.setCamera(this.camera);
       tr.setResolutionFromRenderer(this.camera, this.renderer);
-
-      // Align WGS84 Earth-Centered Earth-Fixed (ECEF) globe to local East-North-Up (ENU) frame
       this._alignToLatLon(tr.group, lat, lon, 0);
 
       this.wrapper.add(tr.group);
       this.tilesRenderer = tr;
-      this.apiKey = trimmed;
       this.active = true;
       return { ok: true, message: 'Google Photorealistic 3D Tiles active!' };
-    } catch (err) {
+    } catch {
       this.disable();
-      return {
-        ok: false,
-        message: 'Could not initialize Google 3D Tiles — check API key & Map Tiles API.',
-      };
+      return { ok: false, message: 'Could not load Google 3D Tiles — verify API key & Map Tiles API.' };
     }
   }
 
@@ -436,13 +499,10 @@ class Google3DTilesManager {
     const cosLon = Math.cos(lon);
     const N = a / Math.sqrt(1 - e2 * sinLat * sinLat);
 
-    // ECEF position of origin
     const ox = (N + heightMeters) * cosLat * cosLon;
     const oy = (N + heightMeters) * cosLat * sinLon;
     const oz = (N * (1 - e2) + heightMeters) * sinLat;
 
-    // Local tangent basis vectors in ECEF:
-    // East (+X), Up (+Y), South (+Z so North = -Z matching Three.js!)
     const east = new THREE.Vector3(-sinLon, cosLon, 0);
     const up = new THREE.Vector3(cosLat * cosLon, cosLat * sinLon, sinLat);
     const south = new THREE.Vector3(sinLat * cosLon, sinLat * sinLon, -cosLat);
@@ -480,225 +540,360 @@ class Google3DTilesManager {
   }
 }
 
-// ==================== ANATOMICAL 3D ARTICULATED BALD EAGLE ====================
-function buildArticulatedEagle() {
+// ==================== PHOTOREALISTIC VERTEX-SKINNED 3D BALD EAGLE ====================
+// Uses studio-photographed Bald Eagle feather PBR textures + smooth anatomical lofted torso/head
+// + continuous vertex-deformed cambered airfoil wings with real separated primary flight feathers.
+function buildPhotorealisticEagle() {
   const root = new THREE.Group();
+  const loader = new THREE.TextureLoader();
 
-  const darkFeatherMat = new THREE.MeshStandardMaterial({
-    color: 0x3b2616,
-    roughness: 0.84,
+  const wingTex = loader.load('./assets/eagle_wing.png?v=12');
+  wingTex.colorSpace = THREE.SRGBColorSpace;
+  wingTex.anisotropy = 8;
+
+  const tailTex = loader.load('./assets/eagle_tail.png?v=12');
+  tailTex.colorSpace = THREE.SRGBColorSpace;
+  tailTex.anisotropy = 8;
+
+  const bodyTex = loader.load('./assets/eagle_plumage.jpg?v=12');
+  bodyTex.colorSpace = THREE.SRGBColorSpace;
+  bodyTex.wrapS = THREE.RepeatWrapping;
+  bodyTex.wrapT = THREE.RepeatWrapping;
+  bodyTex.repeat.set(2, 2);
+
+  const headTex = loader.load('./assets/eagle_head.jpg?v=12');
+  headTex.colorSpace = THREE.SRGBColorSpace;
+  headTex.wrapS = THREE.RepeatWrapping;
+  headTex.wrapT = THREE.RepeatWrapping;
+  headTex.repeat.set(1.5, 1.5);
+
+  const bodyMat = new THREE.MeshStandardMaterial({
+    map: bodyTex,
+    bumpMap: bodyTex,
+    bumpScale: 0.045,
+    roughness: 0.76,
     metalness: 0.04,
   });
-  const warmCovertMat = new THREE.MeshStandardMaterial({
-    color: 0x5c3b22,
-    roughness: 0.82,
-    metalness: 0.05,
-  });
-  const tipFeatherMat = new THREE.MeshStandardMaterial({
-    color: 0x22160d,
-    roughness: 0.88,
-  });
-  const whiteFeatherMat = new THREE.MeshStandardMaterial({
-    color: 0xf4f2eb,
-    roughness: 0.78,
+
+  const headMat = new THREE.MeshStandardMaterial({
+    map: headTex,
+    bumpMap: headTex,
+    bumpScale: 0.03,
+    roughness: 0.72,
     metalness: 0.02,
   });
-  const goldBeakMat = new THREE.MeshStandardMaterial({
-    color: 0xf5b82e,
-    roughness: 0.35,
-    metalness: 0.12,
+
+  const beakMat = new THREE.MeshStandardMaterial({
+    color: 0xeeb324,
+    roughness: 0.28,
+    metalness: 0.08,
   });
-  const eyeMat = new THREE.MeshStandardMaterial({
-    color: 0x0b0b0c,
+
+  const beakTipMat = new THREE.MeshStandardMaterial({
+    color: 0xc98b12,
+    roughness: 0.26,
+    metalness: 0.1,
+  });
+
+  const eyeIrisMat = new THREE.MeshStandardMaterial({
+    color: 0xf4c430,
     roughness: 0.15,
-    metalness: 0.5,
+    metalness: 0.25,
   });
 
-  // 1. Sculpted Streamlined Torso
-  const torso = new THREE.Mesh(new THREE.SphereGeometry(0.68, 16, 12), darkFeatherMat);
-  torso.scale.set(0.95, 0.78, 2.35);
-  root.add(torso);
+  const pupilMat = new THREE.MeshStandardMaterial({
+    color: 0x050608,
+    roughness: 0.05,
+    metalness: 0.7,
+  });
 
-  // Chest keel plumage
-  const chest = new THREE.Mesh(new THREE.SphereGeometry(0.54, 12, 10), warmCovertMat);
-  chest.scale.set(0.92, 0.72, 1.5);
-  chest.position.set(0, -0.14, -0.58);
-  root.add(chest);
+  const wingMat = new THREE.MeshStandardMaterial({
+    map: wingTex,
+    bumpMap: wingTex,
+    bumpScale: 0.04,
+    alphaTest: 0.34,
+    transparent: false,
+    side: THREE.DoubleSide,
+    roughness: 0.74,
+    metalness: 0.04,
+  });
 
-  // 2. Articulated Snow-White Head & Neck Mantle (looks slightly into banks!)
-  const headGroup = new THREE.Group();
-  headGroup.position.set(0, 0.18, -1.35);
+  const tailMat = new THREE.MeshStandardMaterial({
+    map: tailTex,
+    bumpMap: tailTex,
+    bumpScale: 0.03,
+    alphaTest: 0.34,
+    transparent: false,
+    side: THREE.DoubleSide,
+    roughness: 0.72,
+    metalness: 0.02,
+  });
 
-  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.48, 0.75, 12), whiteFeatherMat);
-  neck.rotation.x = Math.PI * 0.42;
-  neck.position.set(0, 0.04, -0.12);
-  headGroup.add(neck);
+  // 1. Organically Lofted Anatomical Eagle Torso (Lathe profile oriented along -Z forward)
+  const torsoProfile = [
+    new THREE.Vector2(0.02, -1.65), // tail root
+    new THREE.Vector2(0.28, -1.35),
+    new THREE.Vector2(0.46, -0.82),
+    new THREE.Vector2(0.62, -0.15), // deep muscular chest/back
+    new THREE.Vector2(0.66, 0.42),  // broad breast
+    new THREE.Vector2(0.56, 0.92),  // shoulders
+    new THREE.Vector2(0.42, 1.28),  // neck base
+    new THREE.Vector2(0.05, 1.38),
+  ];
+  const torsoGeo = new THREE.LatheGeometry(torsoProfile, 24);
+  torsoGeo.rotateX(-Math.PI * 0.5); // +Y lathe axis -> -Z forward!
+  torsoGeo.scale(1.04, 0.84, 1.0); // slightly wider across shoulders, streamlined vertically
+  const torsoMesh = new THREE.Mesh(torsoGeo, bodyMat);
+  root.add(torsoMesh);
 
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.34, 14, 12), whiteFeatherMat);
-  head.scale.set(0.9, 0.88, 1.24);
-  head.position.set(0, 0.16, -0.54);
-  headGroup.add(head);
+  // Feathered shoulder mantle blending torso cleanly into wing roots
+  const shoulderGeo = new THREE.SphereGeometry(0.62, 16, 12);
+  shoulderGeo.scale(1.42, 0.62, 1.35);
+  const shoulderMesh = new THREE.Mesh(shoulderGeo, bodyMat);
+  shoulderMesh.position.set(0, 0.14, -0.25);
+  root.add(shoulderMesh);
 
-  // Fierce golden hooked raptor beak (upper + curved tip + lower mandible)
-  const beakBase = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.54, 8), goldBeakMat);
-  beakBase.rotation.x = -Math.PI * 0.5;
-  beakBase.position.set(0, 0.12, -1.04);
-  headGroup.add(beakBase);
-
-  const beakHook = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.24, 7), goldBeakMat);
-  beakHook.rotation.x = -Math.PI * 0.82;
-  beakHook.position.set(0, 0.03, -1.27);
-  headGroup.add(beakHook);
-
-  // Keen eyes + brow ridge
+  // Tucked feathered thighs & golden talons underneath tail base
   [-0.22, 0.22].forEach((sx) => {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), eyeMat);
-    eye.position.set(sx, 0.22, -0.72);
+    const thigh = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8), bodyMat);
+    thigh.scale.set(0.85, 0.8, 1.45);
+    thigh.position.set(sx, -0.32, 0.72);
+    root.add(thigh);
+    const tarsus = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.04, 0.42, 8), beakMat);
+    tarsus.rotation.x = Math.PI * 0.46;
+    tarsus.position.set(sx, -0.38, 1.06);
+    root.add(tarsus);
+  });
+
+  // 2. Sculpted Snow-White Head, Feathered Neck Mantle & Curved Hooked Raptor Beak
+  const headGroup = new THREE.Group();
+  headGroup.position.set(0, 0.14, -1.16);
+
+  const neckProfile = [
+    new THREE.Vector2(0.46, 0.0),
+    new THREE.Vector2(0.42, 0.26),
+    new THREE.Vector2(0.35, 0.55),
+    new THREE.Vector2(0.34, 0.86), // crown
+    new THREE.Vector2(0.24, 1.08),
+    new THREE.Vector2(0.04, 1.18),
+  ];
+  const headGeo = new THREE.LatheGeometry(neckProfile, 22);
+  headGeo.rotateX(-Math.PI * 0.5);
+  headGeo.scale(0.92, 0.9, 1.0);
+  const headMesh = new THREE.Mesh(headGeo, headMat);
+  headMesh.position.set(0, 0.04, 0.08);
+  headGroup.add(headMesh);
+
+  // Curved anatomical upper & hooked raptor beak
+  const beakCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 0.06, -0.92),
+    new THREE.Vector3(0, 0.08, -1.24),
+    new THREE.Vector3(0, 0.01, -1.48),
+    new THREE.Vector3(0, -0.13, -1.56),
+  ]);
+  const beakRadii = [0.155, 0.125, 0.068, 0.012];
+  const beakSegs = 14;
+  const beakGeo = new THREE.TubeGeometry(beakCurve, beakSegs, 1, 10, false);
+  const bPos = beakGeo.attributes.position;
+  for (let i = 0; i <= beakSegs; i++) {
+    const t = i / beakSegs;
+    const center = beakCurve.getPointAt(t);
+    const rIdx = t * (beakRadii.length - 1);
+    const i0 = Math.floor(rIdx);
+    const i1 = Math.min(beakRadii.length - 1, i0 + 1);
+    const r = lerp(beakRadii[i0], beakRadii[i1], rIdx - i0);
+    for (let j = 0; j <= 10; j++) {
+      const idx = i * 11 + j;
+      const vx = bPos.getX(idx) - center.x;
+      const vy = bPos.getY(idx) - center.y;
+      const vz = bPos.getZ(idx) - center.z;
+      bPos.setXYZ(idx, center.x + vx * r * 0.82, center.y + vy * r * 1.12, center.z + vz * r);
+    }
+  }
+  beakGeo.computeVertexNormals();
+  headGroup.add(new THREE.Mesh(beakGeo, beakMat));
+
+  const lowerMandible = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.34, 8), beakTipMat);
+  lowerMandible.rotation.x = -Math.PI * 0.54;
+  lowerMandible.position.set(0, -0.02, -1.16);
+  headGroup.add(lowerMandible);
+
+  // Fierce amber eagle eyes + overhanging supraorbital brow ridge
+  [-0.21, 0.21].forEach((sx) => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.052, 10, 10), eyeIrisMat);
+    eye.position.set(sx, 0.14, -0.78);
     headGroup.add(eye);
-    const brow = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.04, 0.18), whiteFeatherMat);
-    brow.position.set(sx * 1.05, 0.28, -0.72);
-    brow.rotation.z = sx > 0 ? -0.25 : 0.25;
+    const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 8), pupilMat);
+    pupil.position.set(sx * 1.12, 0.14, -0.81);
+    headGroup.add(pupil);
+    const brow = new THREE.Mesh(new THREE.SphereGeometry(0.065, 8, 6), headMat);
+    brow.scale.set(1.1, 0.45, 2.2);
+    brow.position.set(sx * 1.02, 0.21, -0.78);
     headGroup.add(brow);
   });
 
   root.add(headGroup);
 
-  // 3. Tucked Golden Talons
-  [-0.22, 0.22].forEach((sx) => {
-    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.05, 0.52, 6), goldBeakMat);
-    leg.rotation.x = Math.PI * 0.42;
-    leg.position.set(sx, -0.34, 0.85);
-    root.add(leg);
-  });
+  // 3. Continuous Vertex-Skinned Photorealistic Feathered Wings (Right + Left)
+  const WING_COLS = 18;
+  const WING_ROWS = 5;
+  const WING_SPAN = 5.45;
+  const WING_CHORD = 2.26;
 
-  // 4. Articulated 7-Blade White Tail Fan
-  const tailGroup = new THREE.Group();
-  tailGroup.position.set(0, 0.02, 1.38);
-  const tailBlades = [];
-  for (let i = -3; i <= 3; i++) {
-    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.045, 1.55), whiteFeatherMat);
-    blade.position.set(i * 0.14, 0, 0.72);
-    blade.rotation.y = -i * 0.13;
-    tailGroup.add(blade);
-    tailBlades.push({ blade, idx: i });
+  function createFeatheredWingMesh(side) {
+    // side = +1 (right wing, u=0 shoulder -> u=1 tip), -1 (left wing, mirrored cleanly)
+    const geo = new THREE.PlaneGeometry(WING_SPAN, WING_CHORD, WING_COLS, WING_ROWS);
+    geo.rotateX(-Math.PI * 0.5);
+
+    const posAttr = geo.attributes.position;
+    const uvAttr = geo.attributes.uv;
+    const baseData = [];
+
+    for (let r = 0; r <= WING_ROWS; r++) {
+      const vChord = r / WING_ROWS; // 0 = leading edge (-Z), 1 = trailing feather tips (+Z)
+      for (let c = 0; c <= WING_COLS; c++) {
+        const uSpan = c / WING_COLS; // 0 = shoulder root, 1 = outermost primary wingtip
+        const idx = r * (WING_COLS + 1) + c;
+
+        // Airfoil camber: thicker lift arch near leading edge (vChord ~ 0.28), tapering thin at tips
+        const camber = Math.sin(vChord * Math.PI) * 0.24 * (1 - uSpan * 0.65);
+        const baseX = side * (0.28 + uSpan * WING_SPAN);
+        const baseZ = -0.95 + vChord * WING_CHORD + Math.pow(uSpan, 1.55) * 0.32;
+
+        posAttr.setXYZ(idx, baseX, camber, baseZ);
+        // eagle_wing.png has shoulder at left (u=0), tip at right (u=1), leading edge at top (v=1), trailing at bottom (v=0)
+        uvAttr.setXY(idx, uSpan, 1 - vChord);
+        baseData.push({ idx, uSpan, vChord, camber, baseX, baseZ });
+      }
+    }
+    posAttr.needsUpdate = true;
+    uvAttr.needsUpdate = true;
+    geo.computeVertexNormals();
+
+    const mesh = new THREE.Mesh(geo, wingMat);
+    mesh.position.set(0, 0.16, 0.05);
+    root.add(mesh);
+    return { mesh, geo, baseData, side };
   }
+
+  const rightWing = createFeatheredWingMesh(1);
+  const leftWing = createFeatheredWingMesh(-1);
+
+  // 4. Curved Photorealistic Snow-White Tail Fan
+  const tailGroup = new THREE.Group();
+  tailGroup.position.set(0, 0.02, 1.32);
+  const tailGeo = new THREE.PlaneGeometry(2.55, 1.92, 14, 8);
+  tailGeo.rotateX(-Math.PI * 0.5);
+  const tPos = tailGeo.attributes.position;
+  for (let i = 0; i < tPos.count; i++) {
+    const x = tPos.getX(i);
+    const z = tPos.getZ(i);
+    // Shift so tail root sits cleanly at z = 0 and fans backward to z = +1.92 with subtle natural arch
+    const zShifted = z + 0.96;
+    const archY = -Math.pow(x / 1.5, 2) * 0.12;
+    tPos.setXYZ(i, x, archY, zShifted);
+  }
+  tPos.needsUpdate = true;
+  tailGeo.computeVertexNormals();
+  const tailMesh = new THREE.Mesh(tailGeo, tailMat);
+  tailGroup.add(tailMesh);
   root.add(tailGroup);
 
-  // 5. Build 2-Joint Articulated Feathered Wings (Inner Arm + Outer Hand + 6 Splayed Primary Feathers)
-  function buildWing(side) {
-    // side = -1 (left), +1 (right)
-    const innerPivot = new THREE.Group();
-    innerPivot.position.set(side * 0.46, 0.14, -0.35);
+  // Real-time organic biomechanical wing vertex deformation!
+  function updateWings(wingPhase, flapStrength, diveTuck, flareAmt, bankSteer, timeSec) {
+    const breeze = Math.sin(timeSec * 2.4) * 0.05;
 
-    // Inner wing airfoil (shoulder to wrist)
-    const innerShape = new THREE.Shape();
-    innerShape.moveTo(0, -0.72);
-    innerShape.lineTo(2.45, -0.58);
-    innerShape.lineTo(2.45, 0.88);
-    innerShape.lineTo(0, 1.08);
-    innerShape.closePath();
-    const innerGeo = new THREE.ExtrudeGeometry(innerShape, { depth: 0.1, bevelEnabled: false });
-    innerGeo.rotateX(Math.PI * 0.5);
-    if (side < 0) innerGeo.scale(-1, 1, 1);
-    const innerMesh = new THREE.Mesh(innerGeo, darkFeatherMat);
-    innerMesh.position.y = 0.05;
-    innerPivot.add(innerMesh);
+    [rightWing, leftWing].forEach(({ geo, baseData, side }) => {
+      const pos = geo.attributes.position;
+      // Subtle asymmetric aileron micro-flex when banking
+      const bankFlex = -side * bankSteer * 0.14;
 
-    // Lighter shoulder covert plumage ridge
-    const covert = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.13, 0.58), warmCovertMat);
-    covert.position.set(side * 1.18, 0.04, -0.32);
-    innerPivot.add(covert);
+      for (let i = 0; i < baseData.length; i++) {
+        const { idx, uSpan, vChord, camber, baseZ } = baseData[i];
 
-    // Outer wing wrist pivot
-    const outerPivot = new THREE.Group();
-    outerPivot.position.set(side * 2.4, 0, -0.05);
+        // 1. Traveling biomechanical wave along wingspan (shoulder drives, wrist & primaries whip with phase lag)
+        const wave = Math.sin(wingPhase - uSpan * 1.45) * flapStrength;
+        const flapY = wave * (0.25 + Math.pow(uSpan, 1.25) * 2.45);
+        // Subtle inward pull at peak upstroke/downstroke to preserve real wing bone length!
+        const spanForeshorten = 1 - Math.abs(wave) * 0.13 * uSpan - diveTuck * 0.28 * Math.pow(uSpan, 1.15);
 
-    const outerShape = new THREE.Shape();
-    outerShape.moveTo(0, -0.52);
-    outerShape.lineTo(2.1, -0.18);
-    outerShape.lineTo(1.9, 0.72);
-    outerShape.lineTo(0, 0.88);
-    outerShape.closePath();
-    const outerGeo = new THREE.ExtrudeGeometry(outerShape, { depth: 0.07, bevelEnabled: false });
-    outerGeo.rotateX(Math.PI * 0.5);
-    if (side < 0) outerGeo.scale(-1, 1, 1);
-    const outerMesh = new THREE.Mesh(outerGeo, darkFeatherMat);
-    outerMesh.position.y = 0.03;
-    outerPivot.add(outerMesh);
+        // 2. Iconic Bald Eagle soaring silhouette: subtle arch + primary wingtip feathers curling UP under lift!
+        const soaringArch = Math.sin(uSpan * Math.PI) * 0.28 * (1 - flapStrength * 0.6) * (1 - diveTuck);
+        const primaryTipCurl = Math.pow(Math.max(0, (uSpan - 0.62) / 0.38), 1.8) * 0.72 * (1 - diveTuck * 0.85);
+        const dihedralY = uSpan * (0.14 + breeze + bankFlex + flareAmt * 0.45) - diveTuck * uSpan * 0.42;
 
-    // 6 Individual Splayed Primary Wingtip Flight Feathers (iconic eagle silhouette!)
-    const primaries = [];
-    for (let f = 0; f < 6; f++) {
-      const len = 1.25 - f * 0.09;
-      const feather = new THREE.Mesh(new THREE.BoxGeometry(len, 0.032, 0.15), tipFeatherMat);
-      const fanAngle = -0.34 + f * 0.15;
-      feather.position.set(
-        side * (1.85 + Math.cos(fanAngle) * len * 0.48),
-        0.04 + (5 - f) * 0.035, // natural upward wingtip lift curve
-        -0.28 + f * 0.19
-      );
-      feather.rotation.y = side * -fanAngle;
-      feather.rotation.z = side * (0.14 - f * 0.015);
-      outerPivot.add(feather);
-      primaries.push(feather);
-    }
+        // 3. Feather twist (pronation on downstroke, cupping air on flare)
+        const twist = (vChord - 0.3) * (
+          Math.cos(wingPhase - uSpan * 1.1) * flapStrength * 0.38 * uSpan +
+          flareAmt * 0.72 * (0.35 + uSpan * 0.65)
+        );
 
-    innerPivot.add(outerPivot);
-    root.add(innerPivot);
-    return { innerPivot, outerPivot, primaries };
+        // 4. Aerodynamic sweep back during steep high-speed stoop dive
+        const sweepBackZ = Math.pow(uSpan, 1.35) * (diveTuck * 2.55 - flareAmt * 0.45);
+
+        const x = side * (0.28 + uSpan * WING_SPAN * spanForeshorten);
+        const y = camber + flapY + soaringArch + primaryTipCurl + dihedralY - twist;
+        const z = baseZ + sweepBackZ;
+        pos.setXYZ(idx, x, y, z);
+      }
+
+      pos.needsUpdate = true;
+      geo.computeVertexNormals();
+    });
   }
 
-  const leftWing = buildWing(-1);
-  const rightWing = buildWing(1);
-
-  // Scale eagle slightly up for heroic TV visibility over real mile-deep canyons (wingspan ~11m)
-  root.scale.setScalar(1.22);
-
-  return { root, headGroup, tailGroup, tailBlades, leftWing, rightWing };
+  root.scale.setScalar(1.18);
+  return { root, headGroup, tailGroup, updateWings };
 }
 
-// Build Golden-Cyan Sky Ring for Landmark Course
+// Build Delicate Wispy Rising Sunlit Thermal Air-Streamlines (subtle & realistic!)
+function buildThermalColumn() {
+  const g = new THREE.Group();
+  const ribbons = [];
+  for (let i = 0; i < 4; i++) {
+    const pts = [];
+    const baseAngle = (i / 4) * Math.PI * 2;
+    for (let s = 0; s <= 18; s++) {
+      const t = s / 18;
+      const a = baseAngle + t * Math.PI * 2.4;
+      const r = 18 + t * 22;
+      pts.push(new THREE.Vector3(Math.cos(a) * r, t * 280, Math.sin(a) * r));
+    }
+    const geo = new THREE.BufferGeometry().setFromPoints(pts);
+    const mat = new THREE.LineBasicMaterial({
+      color: 0xfff8e6,
+      transparent: true,
+      opacity: 0.22,
+      depthWrite: false,
+    });
+    const line = new THREE.Line(geo, mat);
+    g.add(line);
+    ribbons.push(line);
+  }
+  return { mesh: g, ribbons };
+}
+
+// Build Course Ring (only shown in optional Ring Course mode)
 function buildCourseRing() {
   const g = new THREE.Group();
   const outerMat = new THREE.MeshStandardMaterial({
     color: 0xfbbf24,
     emissive: 0xd97706,
-    emissiveIntensity: 1.5,
+    emissiveIntensity: 1.3,
     roughness: 0.25,
-    metalness: 0.5,
+    metalness: 0.45,
   });
   const innerMat = new THREE.MeshBasicMaterial({
     color: 0x38bdf8,
     transparent: true,
-    opacity: 0.78,
+    opacity: 0.72,
   });
-  g.add(new THREE.Mesh(new THREE.TorusGeometry(28, 1.35, 10, 32), outerMat));
-  g.add(new THREE.Mesh(new THREE.TorusGeometry(13, 0.5, 8, 24), innerMat));
+  g.add(new THREE.Mesh(new THREE.TorusGeometry(28, 1.15, 10, 32), outerMat));
+  g.add(new THREE.Mesh(new THREE.TorusGeometry(13, 0.42, 8, 24), innerMat));
   return { mesh: g, outerMat, innerMat };
 }
 
-// Build Rising Golden Thermal Updraft Column
-function buildThermalColumn() {
-  const g = new THREE.Group();
-  const rings = [];
-  const mat = new THREE.MeshBasicMaterial({
-    color: 0xfde68a,
-    transparent: true,
-    opacity: 0.34,
-    side: THREE.DoubleSide,
-    depthWrite: false,
-  });
-  for (let i = 0; i < 6; i++) {
-    const r = new THREE.Mesh(new THREE.TorusGeometry(24 + i * 3, 0.75, 6, 24), mat);
-    r.rotation.x = Math.PI * 0.5;
-    r.position.y = i * 42;
-    g.add(r);
-    rings.push(r);
-  }
-  return { mesh: g, rings };
-}
-
-// ==================== MAIN SOAR EAGLE ENGINE ====================
+// ==================== MAIN SOAR PHOTOREALISTIC EAGLE ENGINE ====================
 class SoarGame {
   constructor() {
     this.canvas = document.getElementById('gl-canvas');
@@ -713,6 +908,7 @@ class SoarGame {
     this.mode = 'free'; // 'free' | 'course'
     this.state = 'menu'; // 'menu' | 'playing' | 'paused'
     this.camIndex = 0; // 0 CHASE, 1 EAGLE POV, 2 SCENIC
+    this.lightingIndex = 0; // 0 GOLDEN, 1 DAY, 2 SUNSET
     this.bestScore = this._loadInt(STORAGE_BEST_KEY);
     this.currentLandmark = LANDMARKS[0];
     this.googleApiKey = this._loadStr(STORAGE_GKEY, '');
@@ -722,7 +918,7 @@ class SoarGame {
     this.yaw = LANDMARKS[0].heading;
     this.pitch = 0;
     this.roll = 0;
-    this.speed = 46; // m/s (~165 km/h exhilarating real-canyon soaring)
+    this.speed = 44;
     this.stamina = 100;
     this.wingPhase = 0;
     this.flapStrength = 0;
@@ -738,11 +934,11 @@ class SoarGame {
 
     this._initThree();
     this._initWorld();
+    this._applyLighting(0);
     this._bindUI();
     this._resize();
     window.addEventListener('resize', () => this._resize());
 
-    // Automatically re-enable saved Google 3D Maps API key if user previously set one
     if (this.googleApiKey) {
       document.getElementById('input-google-key').value = this.googleApiKey;
       this._activateGoogle3DTiles(this.googleApiKey, true);
@@ -774,94 +970,108 @@ class SoarGame {
       antialias: true,
       powerPreference: 'high-performance',
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.toneMappingExposure = 1.02;
 
     this.scene = new THREE.Scene();
-    this.scene.fog = new THREE.FogExp2(0x9bd0f2, 0.00013);
+    this.scene.fog = new THREE.FogExp2(0xc9d7e3, 0.00018);
 
-    this.camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.5, 16000);
+    this.camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.4, 18000);
     this.scene.add(this.camera);
 
-    this.hemiLight = new THREE.HemisphereLight(0xd8eeff, 0x6b5a45, 1.15);
+    // Physical Rayleigh + Mie Atmospheric Scattering Sky!
+    this.sky = new Sky();
+    this.sky.scale.setScalar(20000);
+    this.scene.add(this.sky);
+
+    this.hemiLight = new THREE.HemisphereLight(0x9ec8f0, 0x6b533b, 1.25);
     this.scene.add(this.hemiLight);
 
-    this.sunLight = new THREE.DirectionalLight(0xfff6e0, 2.0);
-    this.sunLight.position.set(1600, 2400, -1800);
+    this.sunLight = new THREE.DirectionalLight(0xffe4b8, 2.8);
     this.scene.add(this.sunLight);
   }
 
+  _applyLighting(idx) {
+    this.lightingIndex = idx % LIGHTING_PRESETS.length;
+    const p = LIGHTING_PRESETS[this.lightingIndex];
+
+    const phi = THREE.MathUtils.degToRad(90 - p.elevationDeg);
+    const theta = THREE.MathUtils.degToRad(p.azimuthDeg);
+    const sunDir = new THREE.Vector3().setFromSphericalCoords(1, phi, theta);
+
+    const uniforms = this.sky.material.uniforms;
+    uniforms['turbidity'].value = p.turbidity;
+    uniforms['rayleigh'].value = p.rayleigh;
+    uniforms['mieCoefficient'].value = p.mieCoefficient;
+    uniforms['mieDirectionalG'].value = p.mieDirectionalG;
+    uniforms['sunPosition'].value.copy(sunDir);
+
+    this.sunLight.color.setHex(p.sunColor);
+    this.sunLight.intensity = p.sunIntensity;
+    this.sunLight.position.copy(sunDir).multiplyScalar(3000);
+
+    this.hemiLight.color.setHex(p.hemiSky);
+    this.hemiLight.groundColor.setHex(p.hemiGround);
+    this.hemiLight.intensity = p.hemiIntensity + 0.25;
+
+    this.scene.fog.color.setHex(p.fogColor);
+    this.scene.fog.density = p.fogDensity;
+    this.renderer.toneMappingExposure = p.exposure;
+
+    if (this.cloudSprites) {
+      this.cloudSprites.forEach((sp) => sp.material.color.setHex(p.cloudTint));
+    }
+
+    const timeBtn = document.getElementById('btn-time');
+    if (timeBtn) timeBtn.textContent = `SUN: ${p.name}`;
+  }
+
   _initWorld() {
-    // Sky dome
-    this.skyDome = new THREE.Mesh(
-      new THREE.SphereGeometry(12000, 24, 16),
-      new THREE.MeshBasicMaterial({ map: createSkyTexture(), side: THREE.BackSide, depthWrite: false, fog: false })
-    );
-    this.scene.add(this.skyDome);
-
-    // Sun disc
-    this.sunMesh = new THREE.Mesh(
-      new THREE.CircleGeometry(340, 24),
-      new THREE.MeshBasicMaterial({ color: 0xfff7dc, fog: false })
-    );
-    this.scene.add(this.sunMesh);
-
-    // Real-World Satellite + 3D DEM Terrain Streamer
+    // High-Definition Real Earth Satellite + DEM Terrain Streamer
     this.terrain = new RealEarthTerrainManager(this.scene);
     this.terrain.setOrigin(this.currentLandmark.lat, this.currentLandmark.lon);
 
     // Optional Google Photorealistic 3D Tiles Layer
     this.googleTiles = new Google3DTilesManager(this.scene, this.camera, this.renderer);
 
-    // High-Altitude Fluffy Clouds
-    this.clouds = [];
-    const cloudMat = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      roughness: 0.96,
-      transparent: true,
-      opacity: 0.82,
-    });
-    for (let i = 0; i < 24; i++) {
-      const cGroup = new THREE.Group();
-      for (let p = 0; p < 3; p++) {
-        const s = new THREE.Mesh(new THREE.SphereGeometry(48 + Math.random() * 55, 8, 8), cloudMat);
-        s.scale.set(1.9, 0.5, 1.35);
-        s.position.set((p - 1) * 60, (Math.random() - 0.5) * 18, (Math.random() - 0.5) * 40);
-        cGroup.add(s);
-      }
-      cGroup.position.set((Math.random() - 0.5) * 5200, 2400 + Math.random() * 900, (Math.random() - 0.5) * 5200);
-      this.scene.add(cGroup);
-      this.clouds.push(cGroup);
+    // Photorealistic Billowy Cumulus Cloud Sprites (clean count for zero overdraw)
+    const cloudTex = new THREE.TextureLoader().load('./assets/cloud_puff.png?v=12');
+    cloudTex.colorSpace = THREE.SRGBColorSpace;
+    this.cloudSprites = [];
+    for (let i = 0; i < 14; i++) {
+      const mat = new THREE.SpriteMaterial({
+        map: cloudTex,
+        color: 0xfff3e0,
+        transparent: true,
+        opacity: 0.65 + Math.random() * 0.22,
+        depthWrite: false,
+        fog: true,
+      });
+      const sp = new THREE.Sprite(mat);
+      const scaleW = 380 + Math.random() * 440;
+      sp.scale.set(scaleW, scaleW * 0.54, 1);
+      const angle = (i / 14) * Math.PI * 2 + Math.random() * 0.3;
+      const dist = 1400 + Math.random() * 2400;
+      sp.position.set(Math.cos(angle) * dist, 2500 + Math.random() * 900, Math.sin(angle) * dist);
+      this.scene.add(sp);
+      this.cloudSprites.push(sp);
     }
 
-    // Articulated 3D Bald Eagle
-    this.eagle = buildArticulatedEagle();
+    // Photorealistic Vertex-Skinned 3D Bald Eagle
+    this.eagle = buildPhotorealisticEagle();
     this.scene.add(this.eagle.root);
 
-    // Subtle Wingtip Wind Vortex Ribbons
-    this.trailLen = 22;
-    this.leftTrailPts = Array.from({ length: this.trailLen }, () => new THREE.Vector3());
-    this.rightTrailPts = Array.from({ length: this.trailLen }, () => new THREE.Vector3());
-    const trailMat = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.38 });
-    this.leftTrailGeo = new THREE.BufferGeometry().setFromPoints(this.leftTrailPts);
-    this.rightTrailGeo = new THREE.BufferGeometry().setFromPoints(this.rightTrailPts);
-    this.leftTrail = new THREE.Line(this.leftTrailGeo, trailMat);
-    this.rightTrail = new THREE.Line(this.rightTrailGeo, trailMat);
-    this.leftTrail.frustumCulled = false;
-    this.rightTrail.frustumCulled = false;
-    this.scene.add(this.leftTrail, this.rightTrail);
-
-    // Rising Golden Thermal Updraft Columns
+    // Subtle Rising Sunlit Thermal Air-Wisps
     this.thermals = [];
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 8; i++) {
       const th = buildThermalColumn();
       this.scene.add(th.mesh);
       this.thermals.push({ ...th, x: 0, z: 0, baseY: 0 });
     }
     this._scatterThermalsAround(0, 0);
 
-    // Sky Course Rings
+    // Optional Course Rings
     this.rings = [];
     this._resetCourseRings();
   }
@@ -869,10 +1079,10 @@ class SoarGame {
   _scatterThermalsAround(cx, cz) {
     for (let i = 0; i < this.thermals.length; i++) {
       const angle = (i / this.thermals.length) * Math.PI * 2 + Math.random() * 0.4;
-      const dist = 360 + Math.random() * 1450;
+      const dist = 340 + Math.random() * 1350;
       const tx = cx + Math.cos(angle) * dist;
       const tz = cz + Math.sin(angle) * dist;
-      const gH = this.terrain.getElevationAt(tx, tz) ?? Math.max(0, this.pos.y - 260);
+      const gH = this.terrain.getElevationAt(tx, tz) ?? Math.max(0, this.pos.y - 220);
       const th = this.thermals[i];
       th.x = tx;
       th.z = tz;
@@ -902,8 +1112,8 @@ class SoarGame {
     const heading = fromYaw + turn;
     const nx = fromPos.x - Math.sin(heading) * dist;
     const nz = fromPos.z - Math.cos(heading) * dist;
-    const ground = this.terrain.getElevationAt(nx, nz) ?? Math.max(0, fromPos.y - 220);
-    const ny = Math.max(ground + 95, fromPos.y + (Math.random() - 0.5) * 65);
+    const ground = this.terrain.getElevationAt(nx, nz) ?? Math.max(0, fromPos.y - 190);
+    const ny = Math.max(ground + 85, fromPos.y + (Math.random() - 0.5) * 60);
     built.mesh.position.set(nx, ny, nz);
     built.mesh.rotation.y = heading;
     this.scene.add(built.mesh);
@@ -915,27 +1125,24 @@ class SoarGame {
       r.mesh.visible = this.mode === 'course';
       r.outerMat.color.setHex(idx === 0 ? 0xfbbf24 : 0x64748b);
       r.outerMat.emissive.setHex(idx === 0 ? 0xd97706 : 0x1e293b);
-      r.outerMat.emissiveIntensity = idx === 0 ? 1.8 : 0.35;
-      r.innerMat.opacity = idx === 0 ? 0.88 : 0.2;
+      r.outerMat.emissiveIntensity = idx === 0 ? 1.6 : 0.3;
+      r.innerMat.opacity = idx === 0 ? 0.85 : 0.18;
     });
   }
 
-  teleportToLocation({ name, short, lat, lon, startAgl = 260, heading = 0 }) {
+  teleportToLocation({ name, short, lat, lon, startAgl = 210, heading = 0 }) {
     this.currentLandmark = { name, short: short || name, lat, lon, startAgl, heading };
     this.terrain.setOrigin(lat, lon);
     if (this.googleTiles.active) {
       this.googleTiles.recenter(lat, lon);
     }
 
-    this.pos.set(0, 600, 0);
+    this.pos.set(0, 650, 0);
     this.yaw = heading;
     this.pitch = 0;
     this.roll = 0;
-    this.speed = 46;
+    this.speed = 44;
     this.needsInitialElevationSnap = true;
-
-    this.leftTrailPts.forEach((p) => p.copy(this.pos));
-    this.rightTrailPts.forEach((p) => p.copy(this.pos));
 
     document.getElementById('hud-place').textContent = name.toUpperCase();
     document.getElementById('hud-gps').textContent = formatGps(lat, lon);
@@ -958,7 +1165,7 @@ class SoarGame {
       const res = await fetch(url, { headers: { Accept: 'application/json' } });
       const list = await res.json();
       if (!Array.isArray(list) || list.length === 0) {
-        statusEl.textContent = `No place found for "${q}" — try a city, canyon, or landmark name.`;
+        statusEl.textContent = `No place found for "${q}" — try a city, canyon, or landmark.`;
         return;
       }
       const hit = list[0];
@@ -966,7 +1173,7 @@ class SoarGame {
       const lon = parseFloat(hit.lon);
       const shortName = (hit.display_name || q).split(',').slice(0, 2).join(', ');
       statusEl.textContent = `Found: ${shortName} (${formatGps(lat, lon)})`;
-      this.teleportToLocation({ name: shortName, short: shortName, lat, lon, startAgl: 260, heading: 0 });
+      this.teleportToLocation({ name: shortName, short: shortName, lat, lon, startAgl: 210, heading: 0 });
     } catch {
       statusEl.textContent = 'Search unavailable right now — pick a landmark preset above!';
     }
@@ -1005,7 +1212,7 @@ class SoarGame {
     document.getElementById('input-google-key').value = '';
     this.terrain.setVisible(true);
     this._syncEnginePills(false);
-    document.getElementById('google-key-status').textContent = 'Using 100% Free Real-World Satellite + 3D Elevation Terrain.';
+    document.getElementById('google-key-status').textContent = 'Using 100% Free High-Def Real Satellite + 3D Elevation Terrain.';
   }
 
   _syncEnginePills(isGoogle) {
@@ -1013,7 +1220,7 @@ class SoarGame {
     const modalPill = document.getElementById('modal-engine-pill');
     [hudPill, modalPill].forEach((el) => {
       if (!el) return;
-      el.textContent = isGoogle ? 'GOOGLE 3D MAPS' : 'REAL SATELLITE 3D';
+      el.textContent = isGoogle ? 'GOOGLE 3D MAPS' : 'REAL SATELLITE HD';
       el.classList.toggle('google', isGoogle);
     });
   }
@@ -1033,7 +1240,6 @@ class SoarGame {
   }
 
   _bindUI() {
-    // Populate Landmark chips on Start screen and Map modal
     const renderChips = (containerId) => {
       const wrap = document.getElementById(containerId);
       wrap.innerHTML = '';
@@ -1053,7 +1259,6 @@ class SoarGame {
     renderChips('start-landmarks');
     renderChips('modal-landmarks');
 
-    // Search forms (Start + Map modal)
     const bindSearch = (formId, inputId, statusId) => {
       document.getElementById(formId).addEventListener('submit', (e) => {
         e.preventDefault();
@@ -1064,7 +1269,6 @@ class SoarGame {
     bindSearch('start-search-form', 'start-search-input', 'start-search-status');
     bindSearch('modal-search-form', 'modal-search-input', 'modal-search-status');
 
-    // Google 3D Tiles API key controls
     document.getElementById('btn-save-gkey').addEventListener('click', () => {
       this.audio.click();
       this._activateGoogle3DTiles(document.getElementById('input-google-key').value, false);
@@ -1074,7 +1278,6 @@ class SoarGame {
       this._disableGoogle3DTiles();
     });
 
-    // Mode toggle pills
     const modePills = Array.from(document.querySelectorAll('.mode-pill'));
     const syncModeUI = () => {
       modePills.forEach((p) => p.classList.toggle('active', p.dataset.mode === this.mode));
@@ -1100,7 +1303,6 @@ class SoarGame {
     });
     syncModeUI();
 
-    // Shared Interactive Sensor Calibration Wizard!
     this.calibration = new SensorCalibrationWizard({
       motion: this.motion,
       audio: this.audio,
@@ -1127,7 +1329,6 @@ class SoarGame {
       });
     });
 
-    // Camera switcher
     const cycleCam = () => {
       this.audio.click();
       this.camIndex = (this.camIndex + 1) % CAMERA_MODES.length;
@@ -1136,13 +1337,18 @@ class SoarGame {
     document.getElementById('btn-cam').addEventListener('click', cycleCam);
     document.getElementById('btn-modal-cam').addEventListener('click', cycleCam);
 
-    // Eagle Cry button
+    const cycleSun = () => {
+      this.audio.click();
+      this._applyLighting(this.lightingIndex + 1);
+      this._spawnCallout(`LIGHTING: ${LIGHTING_PRESETS[this.lightingIndex].name}`, 'gold');
+    };
+    document.getElementById('btn-time').addEventListener('click', cycleSun);
+
     document.getElementById('btn-cry').addEventListener('click', () => {
       this.audio.eagleCry();
       this._spawnCallout('EAGLE CRY!', 'gold');
     });
 
-    // Quick Zero & Full Calibration modal
     const recenter = () => {
       this.audio.click();
       this.motion.calibrate();
@@ -1159,7 +1365,6 @@ class SoarGame {
       });
     });
 
-    // Mute
     const muteBtn = document.getElementById('btn-mute');
     const syncMute = () => {
       muteBtn.textContent = this.audio.isMuted() ? 'MUTE' : 'SFX';
@@ -1170,12 +1375,10 @@ class SoarGame {
     });
     syncMute();
 
-    // Pause / World Map modal
     document.getElementById('btn-pause').addEventListener('click', () => this.togglePause(true));
     document.getElementById('btn-resume').addEventListener('click', () => this.togglePause(false));
     document.getElementById('btn-resume-top').addEventListener('click', () => this.togglePause(false));
 
-    // Sensitivity & Invert Pitch
     const sensInput = document.getElementById('input-sens');
     sensInput.value = String(this.motion.sensitivity);
     sensInput.addEventListener('input', () => this.motion.setSensitivity(parseFloat(sensInput.value)));
@@ -1197,7 +1400,6 @@ class SoarGame {
       this.motion.tryFullscreenLandscape();
     });
 
-    // Thumb Controls (FLARE / FLAP)
     const bindPedal = (id, prop) => {
       const el = document.getElementById(id);
       const down = (e) => {
@@ -1223,6 +1425,7 @@ class SoarGame {
       if (this.state !== 'playing' && this.state !== 'paused') return;
       const k = e.key.toLowerCase();
       if (k === 'c') cycleCam();
+      if (k === 't') cycleSun();
       if (k === 'r') recenter();
       if (k === 'e') this.audio.eagleCry();
       if (k === 'p' || k === 'escape') this.togglePause(this.state === 'playing');
@@ -1291,56 +1494,40 @@ class SoarGame {
     }
   }
 
-  _animateEagle(dt, flapping, diving, flaring, bankInput) {
-    // Wingbeat phase
+  _animateEagle(dt, flapping, diving, flaring, bankInput, nowSec) {
     const targetFlap = flapping ? 1.0 : 0.0;
-    this.flapStrength = lerp(this.flapStrength, targetFlap, Math.min(1, dt * 6));
+    this.flapStrength = lerp(this.flapStrength, targetFlap, Math.min(1, dt * 5.5));
 
-    if (this.flapStrength > 0.08) {
-      const prevPhase = this.wingPhase;
-      this.wingPhase += dt * (flapping ? 7.8 : 5.2);
-      // Trigger soft wingbeat air-whoosh right on the power downstroke
-      const curStroke = Math.floor((this.wingPhase + 0.4) / (Math.PI * 2));
+    if (this.flapStrength > 0.05) {
+      this.wingPhase += dt * (flapping ? 7.2 : 4.8);
+      const curStroke = Math.floor((this.wingPhase + 0.5) / (Math.PI * 2));
       if (flapping && curStroke !== this.lastFlapStroke && this.state === 'playing') {
         this.lastFlapStroke = curStroke;
         this.audio.wingFlap();
       }
-      void prevPhase;
     }
 
-    const flapSin = Math.sin(this.wingPhase) * this.flapStrength;
-    const wristLag = Math.sin(this.wingPhase - 0.85) * this.flapStrength;
+    const flareVal = flaring ? 1.0 : 0.0;
+    this.eagle.updateWings(this.wingPhase, this.flapStrength, diving, flareVal, bankInput, nowSec);
 
-    // Natural soaring dihedral + subtle breeze flex + high-speed tuck dive + airbrake flare
-    const tuck = clamp(diving, 0, 1);
-    const glideFlex = Math.sin(performance.now() * 0.0022) * 0.04;
-    const innerZ = 0.08 + glideFlex + flapSin * 0.62 - tuck * 0.14;
-    const outerZ = 0.05 + wristLag * 0.58 - tuck * 0.22;
-    const sweepBack = tuck * 0.62 - (flaring ? 0.16 : 0);
-    const wingPitch = flaring ? 0.42 : -tuck * 0.12 + flapSin * 0.16;
+    // Eagle head gazes naturally into turns & pitches into dives
+    this.eagle.headGroup.rotation.y = lerp(this.eagle.headGroup.rotation.y, -bankInput * 0.34, Math.min(1, dt * 7));
+    this.eagle.headGroup.rotation.x = lerp(this.eagle.headGroup.rotation.x, -this.pitch * 0.22, Math.min(1, dt * 7));
 
-    // Apply symmetrically to left & right wings
-    this.eagle.leftWing.innerPivot.rotation.set(wingPitch, sweepBack, -innerZ);
-    this.eagle.leftWing.outerPivot.rotation.set(0, sweepBack * 0.45, -outerZ);
+    // Tail fan spreads wide during flaring & narrows sleekly in dives
+    const tailSpreadX = lerp(this.eagle.tailGroup.scale.x, flaring ? 1.32 : 1.0 - diving * 0.32, Math.min(1, dt * 7));
+    this.eagle.tailGroup.scale.set(tailSpreadX, 1, 1);
+    this.eagle.tailGroup.rotation.x = lerp(
+      this.eagle.tailGroup.rotation.x,
+      flaring ? -0.44 : this.pitch * 0.24,
+      Math.min(1, dt * 7)
+    );
+    this.eagle.tailGroup.rotation.z = lerp(this.eagle.tailGroup.rotation.z, -bankInput * 0.22, Math.min(1, dt * 7));
 
-    this.eagle.rightWing.innerPivot.rotation.set(wingPitch, -sweepBack, innerZ);
-    this.eagle.rightWing.outerPivot.rotation.set(0, -sweepBack * 0.45, outerZ);
-
-    // Eagle head gazes naturally into turns!
-    this.eagle.headGroup.rotation.y = lerp(this.eagle.headGroup.rotation.y, -bankInput * 0.35, Math.min(1, dt * 7));
-    this.eagle.headGroup.rotation.x = lerp(this.eagle.headGroup.rotation.x, -this.pitch * 0.25, Math.min(1, dt * 7));
-
-    // Tail fan spreads wide during flaring/braking & tilts slightly during climb/dive
-    const spread = flaring ? 1.55 : 1.0 - tuck * 0.38;
-    this.eagle.tailGroup.rotation.x = flaring ? -0.45 : this.pitch * 0.25;
-    this.eagle.tailBlades.forEach(({ blade, idx }) => {
-      blade.rotation.y = -idx * 0.13 * spread;
-      blade.position.x = idx * 0.14 * spread;
-    });
-
-    // Subtle organic body lift bob when flapping
+    // Organic vertical body lift bob during wingbeats
+    const bob = Math.sin(this.wingPhase) * this.flapStrength * 0.42;
     this.eagle.root.position.copy(this.pos);
-    this.eagle.root.position.y -= flapSin * 0.45;
+    this.eagle.root.position.y -= bob;
     this.eagle.root.rotation.order = 'YXZ';
     this.eagle.root.rotation.set(this.pitch, this.yaw, -this.roll);
   }
@@ -1349,31 +1536,32 @@ class SoarGame {
     requestAnimationFrame((t) => this._loop(t));
     const dt = Math.min((now - this.lastTime) / 1000, 0.05);
     this.lastTime = now;
+    const nowSec = now * 0.001;
 
-    // Snap eagle altitude cleanly above real Terrarium DEM as soon as the center tile finishes loading!
     const groundAtEagle = this.terrain.getElevationAt(this.pos.x, this.pos.z);
     if (this.needsInitialElevationSnap && groundAtEagle !== null) {
       this.pos.y = groundAtEagle + this.currentLandmark.startAgl;
-      this.leftTrailPts.forEach((p) => p.copy(this.pos));
-      this.rightTrailPts.forEach((p) => p.copy(this.pos));
       this._scatterThermalsAround(this.pos.x, this.pos.z);
       this._resetCourseRings();
+      // Position photographic cumulus clouds cleanly across the sky above local ridges
+      this.cloudSprites.forEach((sp) => {
+        sp.position.y = groundAtEagle + 360 + Math.random() * 560;
+      });
       this.needsInitialElevationSnap = false;
     }
 
     if (this.state === 'menu') {
-      // Majestic autonomous soaring circle over the selected Real-World Landmark behind Start screen
-      const t = now * 0.00028;
+      const t = now * 0.00025;
       this.yaw = this.currentLandmark.heading + Math.sin(t) * 0.55;
       this.roll = -Math.cos(t) * 0.28;
-      this.pitch = Math.sin(t * 1.3) * 0.04;
-      this.pos.x -= Math.sin(this.yaw) * 34 * dt;
-      this.pos.z -= Math.cos(this.yaw) * 34 * dt;
+      this.pitch = Math.sin(t * 1.2) * 0.035;
+      this.pos.x -= Math.sin(this.yaw) * 32 * dt;
+      this.pos.z -= Math.cos(this.yaw) * 32 * dt;
       if (groundAtEagle !== null) {
         this.pos.y = lerp(this.pos.y, groundAtEagle + this.currentLandmark.startAgl, dt * 1.4);
       }
       this._updateWorld(dt);
-      this._animateEagle(dt, Math.sin(t * 2.5) > 0.65, 0, false, this.roll);
+      this._animateEagle(dt, Math.sin(t * 2.2) > 0.72, 0, false, this.roll, nowSec);
       this._updateCamera(dt, false);
       this.hudCtx.clearRect(0, 0, window.innerWidth, window.innerHeight);
       this.renderer.render(this.scene, this.camera);
@@ -1392,50 +1580,45 @@ class SoarGame {
     const flaring = ctrl.brake;
     const wantFlap = ctrl.boost && this.stamina > 3 && !flaring;
 
-    // Graceful eagle banking (roll clamped to realistic +-72 deg so it feels natural & cinematic!)
-    const targetRoll = ctrl.steer * 1.18;
-    this.roll = lerp(this.roll, targetRoll, Math.min(1, dt * 4.8));
+    const targetRoll = ctrl.steer * 1.15;
+    this.roll = lerp(this.roll, targetRoll, Math.min(1, dt * 4.6));
 
-    // Pitch control (+ = climb, - = dive)
-    const pitchRate = ctrl.pitch * 1.15;
-    this.pitch = clamp(this.pitch + pitchRate * dt, -0.95, 0.85);
+    const pitchRate = ctrl.pitch * 1.12;
+    this.pitch = clamp(this.pitch + pitchRate * dt, -0.92, 0.82);
     if (Math.abs(ctrl.pitch) < 0.06) {
-      this.pitch = lerp(this.pitch, -0.02, Math.min(1, dt * 0.95)); // natural subtle glide slope
+      this.pitch = lerp(this.pitch, -0.018, Math.min(1, dt * 0.9));
     }
 
-    // Banked soaring turn rate
-    const turnRate = -Math.sin(this.roll) * (flaring ? 1.35 : 0.96);
+    const turnRate = -Math.sin(this.roll) * (flaring ? 1.32 : 0.94);
     this.yaw += turnRate * dt;
 
-    // Gravity dive speed vs climb energy vs powerful wing flaps
     const diving = clamp((-this.pitch - 0.12) / 0.65, 0, 1);
     const gravityAccel = -Math.sin(this.pitch) * 36;
-    let targetSpeed = 44; // ~158 km/h sweeping real-canyon cruise
+    let targetSpeed = 42;
     let verticalBoost = 0;
 
     if (wantFlap) {
-      targetSpeed = 62;
+      targetSpeed = 60;
       verticalBoost = 13.5;
       this.stamina = Math.max(0, this.stamina - 18 * dt);
     } else if (flaring) {
-      targetSpeed = 24;
+      targetSpeed = 23;
       this.stamina = Math.min(100, this.stamina + 14 * dt);
     } else {
-      // Gliding & diving recharge wing stamina effortlessly!
       this.stamina = Math.min(100, this.stamina + (9 + diving * 16) * dt);
     }
 
     this.speed += ((targetSpeed - this.speed) * 1.65 + gravityAccel) * dt;
-    this.speed = clamp(this.speed, 22, 96);
+    this.speed = clamp(this.speed, 21, 94);
 
-    // Check Rising Golden Thermal Updraft Columns!
+    // Rising Thermal Updrafts
     this.inThermal = false;
     if (this.thermalCooldown > 0) this.thermalCooldown -= dt;
     for (const th of this.thermals) {
       const dx = this.pos.x - th.x;
       const dz = this.pos.z - th.z;
       const d2 = dx * dx + dz * dz;
-      if (d2 < 3400 && this.pos.y > th.baseY && this.pos.y < th.baseY + 380) {
+      if (d2 < 3200 && this.pos.y > th.baseY && this.pos.y < th.baseY + 380) {
         this.inThermal = true;
         verticalBoost += 22;
         this.stamina = Math.min(100, this.stamina + 35 * dt);
@@ -1443,22 +1626,20 @@ class SoarGame {
         if (this.thermalCooldown <= 0) {
           this.thermalCooldown = 4.5;
           this.audio.eagleCry();
-          this._spawnCallout('RISING THERMAL UPDRAFT!', 'gold');
+          this._spawnCallout('THERMAL UPDRAFT ↑', 'gold');
         }
       }
-      // Recycle distant thermals ahead of the eagle
-      if (d2 > 2600 * 2600) {
+      if (d2 > 2200 * 2200) {
         const a = this.yaw + (Math.random() - 0.5) * 1.8;
-        const r = 750 + Math.random() * 1100;
+        const r = 700 + Math.random() * 1050;
         th.x = this.pos.x - Math.sin(a) * r;
         th.z = this.pos.z - Math.cos(a) * r;
-        const gh = this.terrain.getElevationAt(th.x, th.z) ?? Math.max(0, this.pos.y - 240);
+        const gh = this.terrain.getElevationAt(th.x, th.z) ?? Math.max(0, this.pos.y - 210);
         th.baseY = gh;
         th.mesh.position.set(th.x, gh + 10, th.z);
       }
     }
 
-    // Advance Eagle 3D position
     const forward = new THREE.Vector3(
       -Math.sin(this.yaw) * Math.cos(this.pitch),
       Math.sin(this.pitch),
@@ -1467,7 +1648,6 @@ class SoarGame {
     this.pos.addScaledVector(forward, this.speed * dt);
     this.pos.y += verticalBoost * dt;
 
-    // Gentle real-terrain floor cushion (eagle swoops smoothly above real cliffs & rivers!)
     const groundY = groundAtEagle ?? 0;
     const minSafeY = groundY + 18;
     if (this.pos.y < minSafeY) {
@@ -1476,7 +1656,6 @@ class SoarGame {
     }
     const agl = Math.max(0, this.pos.y - groundY);
 
-    // Landmark Ring Course check
     if (this.mode === 'course' && this.rings.length > 0) {
       const target = this.rings[0];
       const d = this.pos.distanceTo(target.pos);
@@ -1505,19 +1684,17 @@ class SoarGame {
       if (Math.random() < 0.02) this._saveBest();
     }
 
-    // Auto-flap subtly when flying slow & climbing
     const autoFlap = this.speed < 34 && this.pitch > 0.12 && !flaring;
     const flapping = wantFlap || autoFlap;
 
-    // Update Nature Wind Audio
     this.audio.updateEagleWind({
-      speedNorm: clamp((this.speed - 22) / 72, 0, 1),
+      speedNorm: clamp((this.speed - 21) / 72, 0, 1),
       inThermal: this.inThermal,
       paused: false,
     });
 
     this._updateWorld(dt);
-    this._animateEagle(dt, flapping, diving, flaring, ctrl.steer);
+    this._animateEagle(dt, flapping, diving, flaring, ctrl.steer, nowSec);
     this._updateCamera(dt, diving > 0.45);
     this._updateHUD(agl, flapping, diving, flaring);
 
@@ -1525,75 +1702,60 @@ class SoarGame {
   }
 
   _updateWorld(dt) {
-    // Stream real-world Earth satellite + 3D elevation tiles continuously around eagle!
     this.terrain.updateAround(this.pos.x, this.pos.z);
     this.googleTiles.update();
+    this.sky.position.copy(this.pos);
 
-    this.skyDome.position.copy(this.pos);
-    this.sunMesh.position.set(this.pos.x + 3200, this.pos.y + 4200, this.pos.z - 4600);
-    this.sunMesh.lookAt(this.pos);
-
-    // Recycle clouds smoothly around eagle's current altitude & coordinates
-    for (const c of this.clouds) {
-      if (c.position.x - this.pos.x > 2600) c.position.x -= 5200;
-      else if (c.position.x - this.pos.x < -2600) c.position.x += 5200;
-      if (c.position.z - this.pos.z > 2600) c.position.z -= 5200;
-      else if (c.position.z - this.pos.z < -2600) c.position.z += 5200;
+    // Recycle soft photographic cumulus cloud sprites smoothly across horizon
+    for (const sp of this.cloudSprites) {
+      if (sp.position.x - this.pos.x > 3800) sp.position.x -= 7600;
+      else if (sp.position.x - this.pos.x < -3800) sp.position.x += 7600;
+      if (sp.position.z - this.pos.z > 3800) sp.position.z -= 7600;
+      else if (sp.position.z - this.pos.z < -3800) sp.position.z += 7600;
+      // Soft proximity fade so flying through a cloud never pops hard
+      const d = sp.position.distanceTo(this.pos);
+      sp.material.opacity = clamp((d - 160) / 480, 0.08, 0.78);
     }
 
-    // Animate rising golden thermal rings
+    // Gently rotate wispy rising air-streamlines
     for (const th of this.thermals) {
-      th.rings.forEach((r, i) => {
-        r.position.y = ((r.position.y + dt * 42) % 252);
-        r.rotation.z += dt * (0.8 + i * 0.12);
-      });
+      th.mesh.rotation.y += dt * 0.55;
     }
 
-    // Rotate active rings gently
     this.rings.forEach((r, idx) => {
-      r.mesh.rotation.z += dt * (idx === 0 ? 0.6 : 0.25);
+      r.mesh.rotation.z += dt * (idx === 0 ? 0.55 : 0.22);
     });
-
-    // Update subtle wingtip wind trails
-    const tipL = new THREE.Vector3(-5.2, 0.2, 0.2).applyEuler(this.eagle.root.rotation).add(this.pos);
-    const tipR = new THREE.Vector3(5.2, 0.2, 0.2).applyEuler(this.eagle.root.rotation).add(this.pos);
-    this.leftTrailPts.pop();
-    this.leftTrailPts.unshift(tipL);
-    this.rightTrailPts.pop();
-    this.rightTrailPts.unshift(tipR);
-    this.leftTrailGeo.setFromPoints(this.leftTrailPts);
-    this.rightTrailGeo.setFromPoints(this.rightTrailPts);
   }
 
   _updateCamera(dt, fastDive) {
     const mode = CAMERA_MODES[this.camIndex];
-    const targetFov = (mode === 'SCENIC' ? 66 : 60) + clamp((this.speed - 36) / 60, 0, 1) * 14 + (fastDive ? 5 : 0);
+    const targetFov = (mode === 'SCENIC' ? 62 : 56) + clamp((this.speed - 36) / 60, 0, 1) * 14 + (fastDive ? 5 : 0);
     this.camera.fov = lerp(this.camera.fov, targetFov, Math.min(1, dt * 5));
     this.camera.updateProjectionMatrix();
 
-    const euler = new THREE.Euler(this.pitch, this.yaw, -this.roll * 0.45, 'YXZ');
+    const euler = new THREE.Euler(this.pitch, this.yaw, -this.roll * 0.4, 'YXZ');
 
     if (mode === 'CHASE') {
-      const offset = new THREE.Vector3(0, 5.2, 16.5 + (fastDive ? 2.5 : 0)).applyEuler(euler);
+      // Tighter cinematic documentary chase framing so the photorealistic feathered eagle fills center stage!
+      const offset = new THREE.Vector3(0, 3.6, 12.6 + (fastDive ? 2.2 : 0)).applyEuler(euler);
       const desired = this.pos.clone().add(offset);
-      this.camera.position.lerp(desired, Math.min(1, dt * 8));
-      const look = new THREE.Vector3(0, 0.6, -45).applyEuler(euler).add(this.pos);
+      this.camera.position.lerp(desired, Math.min(1, dt * 8.5));
+      const look = new THREE.Vector3(0, 0.4, -36).applyEuler(euler).add(this.pos);
       this.camera.up.lerp(new THREE.Vector3(0, 1, 0), Math.min(1, dt * 7));
       this.camera.lookAt(look);
     } else if (mode === 'EAGLE POV') {
-      const fullEuler = new THREE.Euler(this.pitch, this.yaw, -this.roll * 0.72, 'YXZ');
-      const eye = new THREE.Vector3(0, 0.9, -1.5).applyEuler(fullEuler).add(this.pos);
-      const look = new THREE.Vector3(0, 0.2, -60).applyEuler(fullEuler).add(this.pos);
+      const fullEuler = new THREE.Euler(this.pitch, this.yaw, -this.roll * 0.7, 'YXZ');
+      const eye = new THREE.Vector3(0, 0.8, -1.4).applyEuler(fullEuler).add(this.pos);
+      const look = new THREE.Vector3(0, 0.15, -60).applyEuler(fullEuler).add(this.pos);
       const upVec = new THREE.Vector3(0, 1, 0).applyEuler(fullEuler);
       this.camera.position.copy(eye);
       this.camera.up.copy(upVec);
       this.camera.lookAt(look);
     } else {
-      // WIDE SCENIC PANORAMA CAM (National Geographic view over real Earth!)
-      const offset = new THREE.Vector3(0, 11.5, 29).applyEuler(euler);
+      const offset = new THREE.Vector3(0, 9.5, 24.5).applyEuler(euler);
       const desired = this.pos.clone().add(offset);
       this.camera.position.lerp(desired, Math.min(1, dt * 6));
-      const look = new THREE.Vector3(0, -1.5, -55).applyEuler(euler).add(this.pos);
+      const look = new THREE.Vector3(0, -1.2, -55).applyEuler(euler).add(this.pos);
       this.camera.up.lerp(new THREE.Vector3(0, 1, 0), Math.min(1, dt * 6));
       this.camera.lookAt(look);
     }
@@ -1605,8 +1767,7 @@ class SoarGame {
     document.getElementById('hud-score').textContent = Math.floor(this.score).toLocaleString();
     document.getElementById('hud-rings').textContent = String(this.ringsCleared);
 
-    const kmh = Math.round(this.speed * 3.6);
-    document.getElementById('hud-speed').textContent = String(kmh);
+    document.getElementById('hud-speed').textContent = String(Math.round(this.speed * 3.6));
     document.getElementById('hud-alt').textContent = `${Math.round(agl * 3.28).toLocaleString()} FT`;
 
     document.getElementById('hud-stamina-txt').textContent = `${Math.round(this.stamina)}%`;

@@ -11,7 +11,15 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:ital,wght@0,600;0,700;1,700&family=JetBrains+Mono:wght@500;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="../../shared/sim-ui.css?v=11" />
+  <link rel="stylesheet" href="../../shared/sim-ui.css?v=12" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.168.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.168.0/examples/jsm/"
+      }
+    }
+  </script>
 </head>
 <body>
   <main id="app" class="sim-stage" aria-label="SOAR 3D Eagle Real Earth Flight Simulator">
@@ -41,10 +49,11 @@
             </div>
           </div>
 
-          <span id="hud-engine-pill" class="map-engine-pill">REAL SATELLITE 3D</span>
+          <span id="hud-engine-pill" class="map-engine-pill">REAL SATELLITE HD</span>
         </div>
 
         <div class="hud-group">
+          <button id="btn-time" class="hud-btn" type="button" title="Switch Sun Lighting (T)">SUN: GOLDEN</button>
           <button id="btn-cry" class="hud-btn" type="button" title="Eagle Cry (E)">CRY</button>
           <button id="btn-cam" class="hud-btn" type="button" title="Switch Camera (C)">CAM: CHASE</button>
           <button id="btn-recenter" class="hud-btn" type="button" title="Zero Gyro (R)">ZERO</button>
@@ -106,7 +115,7 @@
     <!-- START OVERLAY (OVER LIVE REAL-WORLD 3D EARTH) -->
     <section id="screen-start" class="sim-overlay" aria-label="SOAR Start Screen">
       <div class="overlay-top">
-        <a class="back-pill" href="../../?v=11">← ARCADE HUB</a>
+        <a class="back-pill" href="../../?v=12">← ARCADE HUB</a>
         <div class="cast-pill">REAL EARTH SATELLITE 3D · GOOGLE 3D TILES READY</div>
       </div>
 
@@ -235,13 +244,13 @@
         </div>
 
         <div class="modal-actions">
-          <a class="secondary-cta" href="../../?v=11">← ARCADE HUB</a>
+          <a class="secondary-cta" href="../../?v=12">← ARCADE HUB</a>
           <button id="btn-resume" class="primary-cta soar" type="button">RESUME FLIGHT</button>
         </div>
       </div>
     </div>
   </main>
 
-  <script type="module" src="./game.js?v=11"></script>
+  <script type="module" src="./game.js?v=12"></script>
 </body>
 </html>
