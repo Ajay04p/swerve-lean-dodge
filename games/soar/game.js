@@ -849,7 +849,8 @@ class RealEarthTerrainManager {
   }
 }
 
-// ==================== OPTIONAL GOOGLE PHOTOREALISTIC 3D TILES LAYER ====================
+// ==================== GOOGLE MAPS PHOTOREALISTIC 3D TILES ENGINE ====================
+// Powered by NASA-AMMOS 3d-tiles-renderer v0.4.9 + GoogleCloudAuthPlugin + Draco GLTF decoding.
 class Google3DTilesManager {
   constructor(scene, camera, renderer) {
     this.scene = scene;
@@ -859,42 +860,93 @@ class Google3DTilesManager {
     this.wrapper = new THREE.Group();
     this.scene.add(this.wrapper);
     this.active = false;
+    this.originLat = 0;
+    this.originLon = 0;
+    this._raycaster = new THREE.Raycaster();
+    this._downVec = new THREE.Vector3(0, -1, 0);
+    this._lastRayMs = 0;
+    this._cachedGroundY = null;
+    this._attributions = [];
+    this._lastAttrMs = 0;
   }
 
   async enable(apiKey, lat, lon) {
     this.disable();
     const trimmed = (apiKey || '').trim();
-    if (!trimmed) return { ok: false, message: 'No API key provided.' };
+    if (!trimmed) return { ok: false, message: 'Paste a Google Maps Map Tiles API key to enable real 3D Google Maps.' };
 
+    // 1. Pre-flight check against Google's root tileset so we report clear actionable diagnostics immediately
     try {
-      const [{ TilesRenderer }, { GLTFLoader }, { DRACOLoader }] = await Promise.all([
-        import('https://esm.sh/3d-tiles-renderer@0.3.37?deps=three@0.168.0'),
-        import('https://cdn.jsdelivr.net/npm/three@0.168.0/examples/jsm/loaders/GLTFLoader.js'),
-        import('https://cdn.jsdelivr.net/npm/three@0.168.0/examples/jsm/loaders/DRACOLoader.js'),
+      const probe = await fetch(
+        `https://tile.googleapis.com/v1/3dtiles/root.json?key=${encodeURIComponent(trimmed)}`
+      );
+      if (!probe.ok) {
+        let detail = `HTTP ${probe.status}`;
+        try {
+          const errJson = await probe.json();
+          if (errJson && errJson.error && errJson.error.message) {
+            detail = errJson.error.message;
+          }
+        } catch {}
+        return {
+          ok: false,
+          message: `Google Map Tiles API error: ${detail}`,
+        };
+      }
+    } catch {
+      return {
+        ok: false,
+        message: 'Network blocked reaching tile.googleapis.com — check connection or key restrictions.',
+      };
+    }
+
+    // 2. Load official 3d-tiles-renderer v0.4.9 + GoogleCloudAuthPlugin (handles session + key on every child tile!)
+    try {
+      const [
+        { TilesRenderer },
+        { GoogleCloudAuthPlugin, GLTFExtensionsPlugin, TilesFadePlugin, UnloadTilesPlugin },
+        { DRACOLoader },
+      ] = await Promise.all([
+        import('https://esm.sh/3d-tiles-renderer@0.4.9?external=three'),
+        import('https://esm.sh/3d-tiles-renderer@0.4.9/plugins?external=three'),
+        import('three/addons/loaders/DRACOLoader.js'),
       ]);
 
-      const url = `https://tile.googleapis.com/v1/3dtiles/root.json?key=${encodeURIComponent(trimmed)}`;
-      const tr = new TilesRenderer(url);
-      tr.fetchOptions.mode = 'cors';
-      tr.errorTarget = 10;
+      const tr = new TilesRenderer('https://tile.googleapis.com/v1/3dtiles/root.json');
+      tr.registerPlugin(
+        new GoogleCloudAuthPlugin({
+          apiToken: trimmed,
+          autoRefreshToken: true,
+          useRecommendedSettings: true,
+        })
+      );
 
-      const draco = new DRACOLoader();
-      draco.setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.168.0/examples/jsm/libs/draco/gltf/');
-      const gltf = new GLTFLoader(tr.manager);
-      gltf.setDRACOLoader(draco);
-      tr.manager.addHandler(/\.(gltf|glb)$/g, gltf);
+      const dracoLoader = new DRACOLoader();
+      dracoLoader.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.6/');
+      tr.registerPlugin(new GLTFExtensionsPlugin({ dracoLoader }));
+      tr.registerPlugin(new TilesFadePlugin({ fadeDuration: 220 }));
+      tr.registerPlugin(new UnloadTilesPlugin());
 
+      tr.errorTarget = 8; // High photogrammetry sharpness for skyscrapers, bridges, trees & canyons
+      tr.maxDepth = 22;
       tr.setCamera(this.camera);
       tr.setResolutionFromRenderer(this.camera, this.renderer);
+
+      this.originLat = lat;
+      this.originLon = lon;
       this._alignToLatLon(tr.group, lat, lon, 0);
 
       this.wrapper.add(tr.group);
       this.tilesRenderer = tr;
       this.active = true;
-      return { ok: true, message: 'Google Photorealistic 3D Tiles active!' };
-    } catch {
+      this._cachedGroundY = null;
+      return { ok: true, message: 'Google Photorealistic 3D Maps connected! Streaming real 3D world…' };
+    } catch (err) {
       this.disable();
-      return { ok: false, message: 'Could not load Google 3D Tiles — verify API key & Map Tiles API.' };
+      return {
+        ok: false,
+        message: `3D Tiles loader error: ${err && err.message ? err.message : 'Check console'}`,
+      };
     }
   }
 
@@ -914,6 +966,7 @@ class Google3DTilesManager {
     const oy = (N + heightMeters) * cosLat * sinLon;
     const oz = (N * (1 - e2) + heightMeters) * sinLat;
 
+    // Local tangent ENU frame: +X = East, +Y = Up, +Z = South (-Z = North)
     const east = new THREE.Vector3(-sinLon, cosLon, 0);
     const up = new THREE.Vector3(cosLat * cosLon, cosLat * sinLon, sinLat);
     const south = new THREE.Vector3(sinLat * cosLon, sinLat * sinLon, -cosLat);
@@ -928,8 +981,43 @@ class Google3DTilesManager {
   }
 
   recenter(lat, lon) {
+    this.originLat = lat;
+    this.originLon = lon;
+    this._cachedGroundY = null;
     if (!this.active || !this.tilesRenderer) return;
     this._alignToLatLon(this.tilesRenderer.group, lat, lon, 0);
+  }
+
+  // Real downward raycast onto loaded Google 3D photogrammetry roofs, bridges & canyons (throttled for 60 FPS)
+  sampleGroundY(wx, wz, fromY) {
+    if (!this.active || !this.tilesRenderer) return null;
+    const now = performance.now();
+    if (now - this._lastRayMs < 180) return this._cachedGroundY;
+    this._lastRayMs = now;
+
+    this._raycaster.set(new THREE.Vector3(wx, Math.max(fromY + 1200, 5000), wz), this._downVec);
+    this._raycaster.far = 9000;
+    const hits = this._raycaster.intersectObject(this.tilesRenderer.group, true);
+    if (hits && hits.length > 0) {
+      this._cachedGroundY = hits[0].point.y;
+    }
+    return this._cachedGroundY;
+  }
+
+  getAttributionText() {
+    if (!this.active || !this.tilesRenderer) return '';
+    const now = performance.now();
+    if (now - this._lastAttrMs > 1200) {
+      this._lastAttrMs = now;
+      this._attributions.length = 0;
+      try {
+        this.tilesRenderer.getAttributions(this._attributions);
+      } catch {}
+    }
+    const texts = this._attributions
+      .map((a) => (a && a.value ? String(a.value).trim() : ''))
+      .filter(Boolean);
+    return texts.length > 0 ? `Google · ${texts.join(' · ')}` : 'Google Photorealistic 3D Tiles';
   }
 
   update() {
@@ -948,6 +1036,7 @@ class Google3DTilesManager {
       this.tilesRenderer = null;
     }
     this.active = false;
+    this._cachedGroundY = null;
   }
 }
 
@@ -1512,26 +1601,37 @@ class SoarGame {
   }
 
   async _activateGoogle3DTiles(key, silent = false) {
-    const statusEl = document.getElementById('google-key-status');
+    const statusEls = [
+      document.getElementById('google-key-status'),
+      document.getElementById('start-gkey-status'),
+    ].filter(Boolean);
+    const setStatus = (msg) => statusEls.forEach((el) => { el.textContent = msg; });
+
     const trimmed = (key || '').trim();
     if (!trimmed) {
       this._disableGoogle3DTiles();
       return;
     }
-    if (!silent) statusEl.textContent = 'Connecting to Google Photorealistic 3D Tiles…';
+    if (!silent) setStatus('Verifying key & connecting to Google Photorealistic 3D Maps…');
     const result = await this.googleTiles.enable(trimmed, this.currentLandmark.lat, this.currentLandmark.lon);
     if (result.ok) {
       this.googleApiKey = trimmed;
       try {
         localStorage.setItem(STORAGE_GKEY, trimmed);
       } catch {}
+      ['input-google-key', 'start-gkey-input'].forEach((id) => {
+        const inp = document.getElementById(id);
+        if (inp) inp.value = trimmed;
+      });
       this.terrain.setVisible(false);
+      this.needsInitialElevationSnap = true;
       this._syncEnginePills(true);
-      statusEl.textContent = 'Google Photorealistic 3D Tiles active! Real 3D buildings & terrain streaming.';
+      setStatus('✓ Google Photorealistic 3D Maps LIVE — real 3D cities, bridges, trees & terrain!');
+      if (!silent) this._spawnCallout('GOOGLE 3D MAPS LIVE!', 'cyan');
     } else {
       this.terrain.setVisible(true);
       this._syncEnginePills(false);
-      if (!silent) statusEl.textContent = result.message;
+      if (!silent) setStatus(result.message);
     }
   }
 
@@ -1541,10 +1641,16 @@ class SoarGame {
     try {
       localStorage.removeItem(STORAGE_GKEY);
     } catch {}
-    document.getElementById('input-google-key').value = '';
+    ['input-google-key', 'start-gkey-input'].forEach((id) => {
+      const inp = document.getElementById(id);
+      if (inp) inp.value = '';
+    });
     this.terrain.setVisible(true);
     this._syncEnginePills(false);
-    document.getElementById('google-key-status').textContent = 'Using Free Ultra-HD Satellite + Real 3D Buildings & Terrain.';
+    ['google-key-status', 'start-gkey-status'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = 'Using Free 3D Satellite preview. Paste a Google Map Tiles API key for real Google Earth 3D!';
+    });
   }
 
   _syncEnginePills(isGoogle) {
@@ -1552,9 +1658,13 @@ class SoarGame {
     const modalPill = document.getElementById('modal-engine-pill');
     [hudPill, modalPill].forEach((el) => {
       if (!el) return;
-      el.textContent = isGoogle ? 'GOOGLE 3D MAPS' : '3D SATELLITE HD';
+      el.textContent = isGoogle ? 'GOOGLE 3D MAPS' : 'FREE 3D PREVIEW';
       el.classList.toggle('google', isGoogle);
     });
+    const attrBar = document.getElementById('google-attribution');
+    if (attrBar) attrBar.classList.toggle('hidden', !isGoogle);
+    const startCard = document.getElementById('start-gmaps-card');
+    if (startCard) startCard.classList.toggle('connected', isGoogle);
   }
 
   _syncLandmarkChips() {
@@ -1600,6 +1710,15 @@ class SoarGame {
     };
     bindSearch('start-search-form', 'start-search-input', 'start-search-status');
     bindSearch('modal-search-form', 'modal-search-input', 'modal-search-status');
+
+    const startGForm = document.getElementById('start-gkey-form');
+    if (startGForm) {
+      startGForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        this.audio.click();
+        this._activateGoogle3DTiles(document.getElementById('start-gkey-input').value, false);
+      });
+    }
 
     document.getElementById('btn-save-gkey').addEventListener('click', () => {
       this.audio.click();
@@ -1868,7 +1987,17 @@ class SoarGame {
     this.lastTime = now;
     const nowSec = now * 0.001;
 
-    const groundAtEagle = this.terrain.getElevationAt(this.pos.x, this.pos.z);
+    const googleGroundY = this.googleTiles.active
+      ? this.googleTiles.sampleGroundY(this.pos.x, this.pos.z, this.pos.y)
+      : null;
+    const demGroundY = this.terrain.getElevationAt(this.pos.x, this.pos.z);
+    const groundAtEagle = googleGroundY !== null ? googleGroundY : demGroundY;
+
+    if (this.googleTiles.active) {
+      const attrEl = document.getElementById('google-attribution');
+      if (attrEl) attrEl.textContent = this.googleTiles.getAttributionText();
+    }
+
     if (this.needsInitialElevationSnap && groundAtEagle !== null) {
       this.pos.y = groundAtEagle + this.currentLandmark.startAgl;
       this._scatterThermalsAround(this.pos.x, this.pos.z);

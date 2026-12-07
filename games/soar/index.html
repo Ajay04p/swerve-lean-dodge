@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:ital,wght@0,600;0,700;1,700&family=JetBrains+Mono:wght@500;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="../../shared/sim-ui.css?v=13" />
+  <link rel="stylesheet" href="../../shared/sim-ui.css?v=14" />
   <script type="importmap">
     {
       "imports": {
@@ -110,29 +110,43 @@
           </button>
         </div>
       </div>
+      <div id="google-attribution" class="google-attr-bar hidden">Google Photorealistic 3D Tiles</div>
     </section>
 
     <!-- START OVERLAY (OVER LIVE REAL-WORLD 3D EARTH) -->
     <section id="screen-start" class="sim-overlay" aria-label="SOAR Start Screen">
       <div class="overlay-top">
-        <a class="back-pill" href="../../?v=13">← ARCADE HUB</a>
-        <div class="cast-pill">REAL EARTH SATELLITE 3D · GOOGLE 3D TILES READY</div>
+        <a class="back-pill" href="../../?v=14">← ARCADE HUB</a>
+        <div class="cast-pill">GOOGLE PHOTOREALISTIC 3D MAPS · PHONE GYRO</div>
       </div>
 
       <div class="overlay-center">
         <div class="rotate-banner">ROTATE PHONE SIDEWAYS TO SOAR LIKE AN EAGLE ON YOUR TV</div>
-        <div class="sim-eyebrow">ARTICULATED 3D BALD EAGLE · REAL GLOBAL ELEVATION &amp; SATELLITE DATA</div>
+        <div class="sim-eyebrow">PHOTOREALISTIC 3D BALD EAGLE · REAL GOOGLE EARTH 3D TILES</div>
         <h1 class="sim-title">SOAR</h1>
         <p class="sim-subtitle">
-          Spread your wings over real Earth satellite &amp; 3D terrain data—or plug in a Google Maps 3D Tiles API key to fly between real photorealistic skyscrapers and landmarks. Catch rising golden thermals, tuck into 180 km/h dives, and search any place on Earth.
+          Fly a photorealistic 3D Bald Eagle straight through <strong>real Google Maps Photorealistic 3D Tiles</strong>—real bridges, skyscrapers, trees, and your own street—or explore immediately with the free 3D preview.
         </p>
+
+        <!-- Prominent Google Photorealistic 3D Maps Key Connect Card -->
+        <div id="start-gmaps-card" class="gmaps-connect-card">
+          <div class="gmaps-card-head">
+            <span class="gmaps-title">GOOGLE PHOTOREALISTIC 3D MAPS</span>
+            <a class="gmaps-link" href="https://console.cloud.google.com/apis/library/tile.googleapis.com" target="_blank" rel="noopener">Get Free Map Tiles API Key ↗</a>
+          </div>
+          <form id="start-gkey-form" class="map-search-row" style="margin-top: 6px; max-width: none;">
+            <input id="start-gkey-input" class="map-input" type="password" placeholder="Paste Google Maps API key (AIza…) — saved only on this device" autocomplete="off" />
+            <button id="btn-start-gkey" class="map-search-btn gmaps-btn" type="submit">LOAD GOOGLE 3D</button>
+          </form>
+          <div id="start-gkey-status" class="map-status-msg">Stored locally on your device. Enable "Map Tiles API" in Google Cloud Console (free monthly tier).</div>
+        </div>
 
         <!-- Real-World Landmark Quick Jump -->
         <div id="start-landmarks" class="landmark-strip" role="group" aria-label="Choose Real-World Landmark"></div>
 
         <!-- Search Any Address / City on Earth -->
         <form id="start-search-form" class="map-search-row">
-          <input id="start-search-input" class="map-input" type="text" placeholder="Search any city, canyon, mountain, or address…" autocomplete="off" />
+          <input id="start-search-input" class="map-input" type="text" placeholder="Search any city, bridge, canyon, or home address…" autocomplete="off" />
           <button class="map-search-btn" type="submit">FLY THERE</button>
         </form>
         <div id="start-search-status" class="map-status-msg"></div>
@@ -244,13 +258,13 @@
         </div>
 
         <div class="modal-actions">
-          <a class="secondary-cta" href="../../?v=13">← ARCADE HUB</a>
+          <a class="secondary-cta" href="../../?v=14">← ARCADE HUB</a>
           <button id="btn-resume" class="primary-cta soar" type="button">RESUME FLIGHT</button>
         </div>
       </div>
     </div>
   </main>
 
-  <script type="module" src="./game.js?v=13"></script>
+  <script type="module" src="./game.js?v=14"></script>
 </body>
 </html>

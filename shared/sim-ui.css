@@ -1449,3 +1449,81 @@ body {
   letter-spacing: 0.05em;
 }
 
+/* Front-and-center Google Photorealistic 3D Maps connect card */
+.gmaps-connect-card {
+  margin-top: 12px;
+  max-width: 520px;
+  padding: 10px 13px;
+  border-radius: 13px;
+  background: rgba(8, 15, 26, 0.84);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.gmaps-connect-card.connected {
+  border-color: rgba(52, 211, 153, 0.72);
+  background: rgba(7, 24, 22, 0.86);
+}
+
+.gmaps-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.gmaps-title {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: #7dd3fc;
+}
+
+.gmaps-connect-card.connected .gmaps-title {
+  color: #6ee7b7;
+}
+
+.gmaps-link {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #fde68a;
+  text-decoration: none;
+}
+
+.gmaps-link:hover {
+  text-decoration: underline;
+}
+
+.gmaps-btn {
+  border-color: rgba(56, 189, 248, 0.65);
+  background: rgba(56, 189, 248, 0.22);
+  color: #e0f2fe;
+}
+
+.gmaps-btn:hover {
+  background: rgba(56, 189, 248, 0.36);
+}
+
+.google-attr-bar {
+  position: absolute;
+  left: 50%;
+  bottom: 2px;
+  transform: translateX(-50%);
+  padding: 2px 9px;
+  border-radius: 6px;
+  background: rgba(7, 11, 17, 0.62);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: rgba(226, 232, 240, 0.82);
+  white-space: nowrap;
+  max-width: 72vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+
