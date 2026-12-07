@@ -1,88 +1,94 @@
-// SOAR — Photorealistic 3D Bald Eagle Flying Over High-Res Real Earth Satellite + 3D Elevation Maps
-// Features studio feather PBR textures, smooth vertex-skinned airfoil wings, physical Rayleigh/Mie Sky shader,
-// photographic cumulus cloud sprites, Zoom 14/15 real satellite & DEM terrain, and optional Google 3D Tiles.
+// SOAR — Photorealistic 3D Bald Eagle Over Ultra-HD Real Satellite + Real 3D World Buildings & Terrain
+// Streams Zoom 16 (1024x1024) Esri satellite imagery + AWS Terrarium 3D DEM + Free OpenFreeMap 3D Buildings
+// + Optional Google Photorealistic 3D Tiles, under a Physical Rayleigh/Mie Sky & GLSL Volumetric Cloud Dome.
 
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
-import { PhoneMotionController } from '../../shared/sensors.js?v=12';
-import { SimAudioEngine } from '../../shared/sim-audio.js?v=12';
-import { SensorCalibrationWizard } from '../../shared/calibration.js?v=12';
+import { VectorTile } from 'https://esm.sh/@mapbox/vector-tile@2.0.3';
+import Pbf from 'https://esm.sh/pbf@4.0.1';
+import { PhoneMotionController } from '../../shared/sensors.js?v=13';
+import { SimAudioEngine } from '../../shared/sim-audio.js?v=13';
+import { SensorCalibrationWizard } from '../../shared/calibration.js?v=13';
 
 const STORAGE_BEST_KEY = 'soar_high_score';
 const STORAGE_GKEY = 'soar_google_3dtiles_key';
 
-// High-definition Zoom 14 terrain (~1.95 km per tile) draped with 2x2 Zoom 15 satellite (512x512 crisp detail!)
+// Zoom 14 terrain grid (~1.95 km/tile) upgraded with 4x4 Zoom 16 (1024x1024 ~1.9m/px!) satellite + Real 3D OSM Buildings!
 const TILE_ZOOM = 14;
-const TILE_GRID_RADIUS = 2; // 5x5 = 25 HD tiles (~10 km x 10 km sharp world around eagle)
-const TILE_SEGMENTS = 32; // 33x33 crisp real cliff elevation vertices per tile (fast 60 FPS on mobile)
-const ELEV_EXAGGERATION = 1.18;
+const TILE_GRID_RADIUS = 2; // 5x5 = 25 tiles (~10 km x 10 km)
+const TILE_SEGMENTS = 32;
+const ELEV_EXAGGERATION = 1.12;
 
 const CAMERA_MODES = ['CHASE', 'EAGLE POV', 'SCENIC'];
 
 const LIGHTING_PRESETS = [
   {
     name: 'GOLDEN',
-    elevationDeg: 13,
-    azimuthDeg: 145,
-    turbidity: 4.8,
-    rayleigh: 1.9,
-    mieCoefficient: 0.006,
-    mieDirectionalG: 0.84,
-    sunColor: 0xffe4b8,
-    sunIntensity: 2.7,
-    hemiSky: 0xaad2f5,
-    hemiGround: 0x87684b,
-    hemiIntensity: 1.35,
-    fogColor: 0xc9d7e3,
-    fogDensity: 0.00016,
-    cloudTint: 0xfff3e0,
-    exposure: 1.04,
+    elevationDeg: 18,
+    azimuthDeg: 68, // cross-lighting from the side sculpts 3D skyscrapers & canyons instead of blowing out the front sky!
+    turbidity: 2.4,
+    rayleigh: 2.1,
+    mieCoefficient: 0.0022,
+    mieDirectionalG: 0.76,
+    sunColor: 0xffe2b0,
+    sunIntensity: 3.1,
+    hemiSky: 0x8cc4f5,
+    hemiGround: 0x6e5b49,
+    hemiIntensity: 1.15,
+    fogColor: 0x8fb8de,
+    fogDensity: 0.00014,
+    cloudSun: 0xfff5e4,
+    cloudShadow: 0x5c7696,
+    exposure: 0.62,
   },
   {
     name: 'DAY',
-    elevationDeg: 44,
-    azimuthDeg: 165,
-    turbidity: 2.2,
-    rayleigh: 1.15,
-    mieCoefficient: 0.0035,
-    mieDirectionalG: 0.78,
+    elevationDeg: 46,
+    azimuthDeg: 85,
+    turbidity: 1.6,
+    rayleigh: 1.5,
+    mieCoefficient: 0.0018,
+    mieDirectionalG: 0.72,
     sunColor: 0xfffaf0,
-    sunIntensity: 2.9,
-    hemiSky: 0xc7e6ff,
-    hemiGround: 0x756c5c,
-    hemiIntensity: 1.4,
-    fogColor: 0xb7d5ec,
-    fogDensity: 0.00014,
-    cloudTint: 0xffffff,
-    exposure: 0.98,
+    sunIntensity: 3.2,
+    hemiSky: 0x9fd0ff,
+    hemiGround: 0x63635c,
+    hemiIntensity: 1.2,
+    fogColor: 0x9ac6eb,
+    fogDensity: 0.00012,
+    cloudSun: 0xffffff,
+    cloudShadow: 0x6a86a8,
+    exposure: 0.58,
   },
   {
     name: 'SUNSET',
-    elevationDeg: 5.5,
-    azimuthDeg: 130,
-    turbidity: 8.0,
-    rayleigh: 2.9,
-    mieCoefficient: 0.01,
-    mieDirectionalG: 0.88,
-    sunColor: 0xffa66b,
-    sunIntensity: 2.5,
-    hemiSky: 0xe09b82,
-    hemiGround: 0x634438,
-    hemiIntensity: 1.25,
-    fogColor: 0xc49582,
-    fogDensity: 0.00019,
-    cloudTint: 0xffd2b3,
-    exposure: 1.08,
+    elevationDeg: 6.5,
+    azimuthDeg: 58,
+    turbidity: 5.5,
+    rayleigh: 3.2,
+    mieCoefficient: 0.0045,
+    mieDirectionalG: 0.82,
+    sunColor: 0xff9d5c,
+    sunIntensity: 2.9,
+    hemiSky: 0xc98a78,
+    hemiGround: 0x4f3830,
+    hemiIntensity: 1.1,
+    fogColor: 0xb38b7d,
+    fogDensity: 0.00017,
+    cloudSun: 0xffc699,
+    cloudShadow: 0x484d6b,
+    exposure: 0.68,
   },
 ];
 
+// Iconic 3D Cities (with real 3D skyscrapers & buildings!) + Natural Wonders
 const LANDMARKS = [
+  { id: 'sf', name: 'SAN FRANCISCO, USA', short: 'SAN FRANCISCO', lat: 37.7897, lon: -122.4014, startAgl: 260, heading: 0.55 },
+  { id: 'nyc', name: 'MANHATTAN, NEW YORK', short: 'MANHATTAN', lat: 40.7128, lon: -74.006, startAgl: 310, heading: -0.35 },
+  { id: 'paris', name: 'PARIS, FRANCE', short: 'PARIS', lat: 48.8584, lon: 2.2945, startAgl: 240, heading: 0.75 },
   { id: 'grand-canyon', name: 'GRAND CANYON, USA', short: 'GRAND CANYON', lat: 36.0998, lon: -112.1125, startAgl: 420, heading: 0.45 },
   { id: 'yosemite', name: 'YOSEMITE VALLEY, USA', short: 'YOSEMITE', lat: 37.7459, lon: -119.5332, startAgl: 390, heading: -0.9 },
   { id: 'alps', name: 'MATTERHORN, SWISS ALPS', short: 'SWISS ALPS', lat: 45.9763, lon: 7.6586, startAgl: 360, heading: 0.3 },
-  { id: 'sf', name: 'GOLDEN GATE, SAN FRANCISCO', short: 'SAN FRANCISCO', lat: 37.8199, lon: -122.4783, startAgl: 220, heading: 2.8 },
-  { id: 'fuji', name: 'MOUNT FUJI, JAPAN', short: 'MOUNT FUJI', lat: 35.3606, lon: 138.7274, startAgl: 340, heading: 0.6 },
-  { id: 'rio', name: 'SUGARLOAF, RIO DE JANEIRO', short: 'RIO DE JANEIRO', lat: -22.9519, lon: -43.2105, startAgl: 260, heading: 1.1 },
 ];
 
 function clamp(v, min, max) {
@@ -127,39 +133,173 @@ function loadCorsImage(url) {
   });
 }
 
-// Procedural fine rocky micro-relief bump texture so close-up terrain cliffs catch sunlight sharply
-function createTerrainDetailBump() {
+// ==================== REALISTIC ARCHITECTURAL BUILDING FACADE TEXTURE ====================
+function createBuildingFacadeTexture() {
   const c = document.createElement('canvas');
   c.width = 256;
   c.height = 256;
   const ctx = c.getContext('2d');
-  const img = ctx.createImageData(256, 256);
-  const d = img.data;
-  for (let y = 0; y < 256; y++) {
-    for (let x = 0; x < 256; x++) {
-      const n1 = Math.sin(x * 0.19 + Math.cos(y * 0.17) * 2.1) * 0.5 + 0.5;
-      const n2 = Math.cos(y * 0.37 - x * 0.29) * 0.5 + 0.5;
-      const grain = Math.random();
-      const v = Math.floor((n1 * 0.42 + n2 * 0.28 + grain * 0.3) * 255);
-      const idx = (y * 256 + x) * 4;
-      d[idx] = v;
-      d[idx + 1] = v;
-      d[idx + 2] = v;
-      d[idx + 3] = 255;
+
+  // Architectural limestone / concrete base
+  ctx.fillStyle = '#c8cdd4';
+  ctx.fillRect(0, 0, 256, 256);
+
+  // Subtle horizontal floor slab spandrel bands + sunlit reflective architectural window grid
+  const rows = 8;
+  const cols = 8;
+  const cellW = 256 / cols;
+  const cellH = 256 / rows;
+
+  for (let r = 0; r < rows; r++) {
+    // Floor slab ledge line
+    ctx.fillStyle = 'rgba(70, 82, 98, 0.25)';
+    ctx.fillRect(0, r * cellH, 256, 4);
+
+    for (let col = 0; col < cols; col++) {
+      const wx = col * cellW + 4;
+      const wy = r * cellH + 7;
+      const ww = cellW - 8;
+      const wh = cellH - 11;
+
+      // Natural subtle glass variation (sky reflections + occasional warm interior light)
+      const v = Math.sin(r * 13.7 + col * 7.3) * 0.5 + 0.5;
+      if (v > 0.82) {
+        ctx.fillStyle = '#dce6ef';
+      } else if (v > 0.45) {
+        ctx.fillStyle = '#5c728a';
+      } else {
+        ctx.fillStyle = '#43576e';
+      }
+      ctx.fillRect(wx, wy, ww, wh);
+
+      // Crisp mullion highlight
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+      ctx.fillRect(wx, wy, ww, 3);
     }
   }
-  ctx.putImageData(img, 0, 0);
+
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(16, 16);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
   return tex;
 }
 
-// ==================== HIGH-DEF REAL-WORLD SATELLITE + 3D ELEVATION DEM STREAMER ====================
+// ==================== VOLUMETRIC GLSL ATMOSPHERIC CLOUD DOME SHADER ====================
+// Replaces fake billboard sticker clouds with seamless, physically-lit multi-octave FBM sky clouds!
+function createVolumetricCloudDome() {
+  const uniforms = {
+    uTime: { value: 0 },
+    uSunDir: { value: new THREE.Vector3(0.4, 0.24, -0.88).normalize() },
+    uSunColor: { value: new THREE.Color(0xfff2dc) },
+    uShadowColor: { value: new THREE.Color(0x798ca6) },
+  };
+
+  const vertexShader = /* glsl */ `
+    varying vec3 vWorldDir;
+    void main() {
+      vWorldDir = position;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `;
+
+  const fragmentShader = /* glsl */ `
+    uniform float uTime;
+    uniform vec3 uSunDir;
+    uniform vec3 uSunColor;
+    uniform vec3 uShadowColor;
+    varying vec3 vWorldDir;
+
+    float hash(vec2 p) {
+      p = fract(p * vec2(123.34, 456.21));
+      p += dot(p, p + 45.32);
+      return fract(p.x * p.y);
+    }
+
+    float noise(vec2 p) {
+      vec2 i = floor(p);
+      vec2 f = fract(p);
+      f = f * f * (3.0 - 2.0 * f);
+      float a = hash(i);
+      float b = hash(i + vec2(1.0, 0.0));
+      float c = hash(i + vec2(0.0, 1.0));
+      float d = hash(i + vec2(1.0, 1.0));
+      return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+    }
+
+    float fbm(vec2 p) {
+      float v = 0.0;
+      float amp = 0.52;
+      mat2 rot = mat2(0.80, 0.60, -0.60, 0.80);
+      for (int i = 0; i < 5; i++) {
+        v += amp * noise(p);
+        p = rot * p * 2.04 + vec2(11.3, 7.1);
+        amp *= 0.5;
+      }
+      return v;
+    }
+
+    float cloudDensity(vec2 uv) {
+      // Gentle domain warping creates natural billowy cumulus lobes & wispy feathered edges
+      vec2 warp = vec2(fbm(uv * 0.65 + vec2(2.1, 4.7)), fbm(uv * 0.65 + vec2(8.3, 1.9)));
+      float base = fbm(uv + warp * 0.58);
+      float detail = fbm(uv * 2.6 - warp * 0.32);
+      float d = base * 0.78 + detail * 0.22;
+      return smoothstep(0.42, 0.72, d);
+    }
+
+    void main() {
+      vec3 dir = normalize(vWorldDir);
+      if (dir.y <= 0.015) discard;
+
+      // Spherical cloud-deck perspective projection (naturally compresses clouds toward the horizon!)
+      vec2 uv = dir.xz / (dir.y + 0.19) * 0.78;
+      vec2 wind = vec2(uTime * 0.009, uTime * 0.004);
+      vec2 sampleUV = uv + wind;
+
+      float dens = cloudDensity(sampleUV);
+      if (dens < 0.005) discard;
+
+      // Directional self-shadowing sample toward live sun position
+      vec2 sunShift = normalize(uSunDir.xz + vec2(0.0001)) * 0.12;
+      float densTowardSun = cloudDensity(sampleUV + sunShift);
+      float lit = clamp(0.62 + (dens - densTowardSun) * 1.85, 0.14, 1.0);
+
+      // Physical Mie forward-scattering silver lining near sun
+      float sunDot = max(dot(dir, normalize(uSunDir)), 0.0);
+      float silverLining = pow(sunDot, 10.0) * (1.0 - dens * 0.5) * 0.55;
+
+      vec3 col = mix(uShadowColor, uSunColor, lit) + uSunColor * silverLining;
+
+      // Smooth fade into distant horizon atmospheric haze
+      float horizonFade = smoothstep(0.02, 0.22, dir.y);
+      float alpha = dens * horizonFade * 0.92;
+
+      gl_FragColor = vec4(col, alpha);
+    }
+  `;
+
+  const mat = new THREE.ShaderMaterial({
+    uniforms,
+    vertexShader,
+    fragmentShader,
+    side: THREE.BackSide,
+    transparent: true,
+    depthWrite: false,
+    fog: false,
+  });
+
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(14000, 36, 20), mat);
+  mesh.renderOrder = 1;
+  return { mesh, uniforms };
+}
+
+// ==================== ULTRA-HD REAL SATELLITE + 3D ELEVATION + FREE 3D WORLD BUILDINGS ====================
 class RealEarthTerrainManager {
-  constructor(scene) {
+  constructor(scene, maxAnisotropy = 8) {
     this.scene = scene;
+    this.maxAnisotropy = maxAnisotropy;
     this.group = new THREE.Group();
     this.scene.add(this.group);
 
@@ -168,7 +308,6 @@ class RealEarthTerrainManager {
     this.originTile = latLonToTileFloat(this.originLat, this.originLon, TILE_ZOOM);
     this.metersPerTile = this._calcMetersPerTile(this.originLat);
 
-    this.detailBump = createTerrainDetailBump();
     this.tiles = new Map();
     this.visible = true;
     this._demCanvas = document.createElement('canvas');
@@ -176,6 +315,36 @@ class RealEarthTerrainManager {
     this._demCanvas.height = 256;
     this._demCtx = this._demCanvas.getContext('2d', { willReadFrequently: true });
     this._lastCenterKey = '';
+
+    // Shared photorealistic architectural facade material for free 3D OSM buildings
+    this.buildingMat = new THREE.MeshStandardMaterial({
+      map: createBuildingFacadeTexture(),
+      vertexColors: true,
+      roughness: 0.62,
+      metalness: 0.18,
+    });
+
+    // Fetch live OpenFreeMap planet vector-tile URL template once (100% free, zero API key!)
+    this.osmTileTemplate = null;
+    this._osmInitPromise = this._initOpenFreeMap();
+  }
+
+  async _initOpenFreeMap() {
+    try {
+      const res = await fetch('https://tiles.openfreemap.org/planet');
+      const json = await res.json();
+      if (json && Array.isArray(json.tiles) && json.tiles[0]) {
+        this.osmTileTemplate = json.tiles[0];
+        // Trigger 3D building load for any already-spawned inner tiles
+        for (const tile of this.tiles.values()) {
+          if (tile.wantBuildings && !tile.loadingBuildings && !tile.disposed) {
+            this._loadTile3DBuildings(tile);
+          }
+        }
+      }
+    } catch {
+      // Non-fatal; terrain + HD satellite still render cleanly
+    }
   }
 
   _calcMetersPerTile(lat) {
@@ -200,13 +369,22 @@ class RealEarthTerrainManager {
 
   clearAll() {
     for (const tile of this.tiles.values()) {
-      tile.disposed = true;
-      this.group.remove(tile.mesh);
-      tile.mesh.geometry.dispose();
-      if (tile.mesh.material.map) tile.mesh.material.map.dispose();
-      tile.mesh.material.dispose();
+      this._disposeTile(tile);
     }
     this.tiles.clear();
+  }
+
+  _disposeTile(tile) {
+    tile.disposed = true;
+    this.group.remove(tile.mesh);
+    tile.mesh.geometry.dispose();
+    if (tile.mesh.material.map) tile.mesh.material.map.dispose();
+    tile.mesh.material.dispose();
+    if (tile.buildingsMesh) {
+      this.group.remove(tile.buildingsMesh);
+      tile.buildingsMesh.geometry.dispose();
+      tile.buildingsMesh = null;
+    }
   }
 
   worldToLatLon(wx, wz) {
@@ -225,7 +403,6 @@ class RealEarthTerrainManager {
     const needed = new Set();
     const maxTile = Math.pow(2, TILE_ZOOM);
 
-    // Spawn inner tiles first so sharpest terrain loads right beneath the eagle immediately
     const coords = [];
     for (let dy = -TILE_GRID_RADIUS; dy <= TILE_GRID_RADIUS; dy++) {
       for (let dx = -TILE_GRID_RADIUS; dx <= TILE_GRID_RADIUS; dx++) {
@@ -239,24 +416,32 @@ class RealEarthTerrainManager {
       const ty = clamp(curTy + dy, 0, maxTile - 1);
       const key = `${tx}_${ty}`;
       needed.add(key);
+      const isInner = dist2 <= 2; // Center 3x3 ring gets Ultra-HD 1024px Z16 satellite + Real 3D Buildings!
       if (!this.tiles.has(key)) {
-        this._spawnTile(tx, ty, key, dist2 <= 2);
+        this._spawnTile(tx, ty, key, isInner);
+      } else {
+        // Upgrade an existing outer tile to Ultra-HD + 3D buildings as the eagle flies closer!
+        const existing = this.tiles.get(key);
+        if (isInner && !existing.upgradedHD) {
+          existing.upgradedHD = true;
+          this._upgradeSatelliteToZ16(existing);
+        }
+        if (isInner && !existing.wantBuildings) {
+          existing.wantBuildings = true;
+          this._loadTile3DBuildings(existing);
+        }
       }
     }
 
     for (const [key, tile] of this.tiles.entries()) {
       if (!needed.has(key)) {
-        tile.disposed = true;
-        this.group.remove(tile.mesh);
-        tile.mesh.geometry.dispose();
-        if (tile.mesh.material.map) tile.mesh.material.map.dispose();
-        tile.mesh.material.dispose();
+        this._disposeTile(tile);
         this.tiles.delete(key);
       }
     }
   }
 
-  _spawnTile(tx, ty, key, highResSat) {
+  _spawnTile(tx, ty, key, isInner) {
     const size = this.metersPerTile;
     const meshSegs = TILE_SEGMENTS + 2; // 1-ring perimeter skirt eliminates hairline seams
     const stride = meshSegs + 1;
@@ -282,11 +467,9 @@ class RealEarthTerrainManager {
     uvAttr.needsUpdate = true;
 
     const mat = new THREE.MeshStandardMaterial({
-      color: 0x7e8378,
-      roughness: 0.9,
-      metalness: 0.03,
-      bumpMap: highResSat ? this.detailBump : null,
-      bumpScale: highResSat ? 2.0 : 0,
+      color: 0x5c6158,
+      roughness: 0.92,
+      metalness: 0.02,
     });
     const mesh = new THREE.Mesh(geo, mat);
 
@@ -299,16 +482,44 @@ class RealEarthTerrainManager {
       tx,
       ty,
       key,
+      worldX,
+      worldZ,
+      size,
       mesh,
       heights: new Float32Array((TILE_SEGMENTS + 1) * (TILE_SEGMENTS + 1)),
       loadedDem: false,
-      loadedSat: false,
+      upgradedHD: isInner,
+      wantBuildings: isInner,
+      loadingBuildings: false,
+      rawBuildings: null,
+      buildingsMesh: null,
       disposed: false,
     };
     this.tiles.set(key, tile);
 
     this._loadTileDEM(tile);
-    this._loadTileSatellite(tile, highResSat);
+    this._loadTileSatelliteProgressive(tile, isInner);
+    if (isInner) {
+      this._loadTile3DBuildings(tile);
+    }
+  }
+
+  _sampleTileLocalHeight(tile, fx, fz) {
+    if (!tile.loadedDem) return 0;
+    const gx = clamp(fx, 0, 0.9999) * TILE_SEGMENTS;
+    const gz = clamp(fz, 0, 0.9999) * TILE_SEGMENTS;
+    const c0 = Math.floor(gx);
+    const r0 = Math.floor(gz);
+    const c1 = Math.min(TILE_SEGMENTS, c0 + 1);
+    const r1 = Math.min(TILE_SEGMENTS, r0 + 1);
+    const ux = gx - c0;
+    const uz = gz - r0;
+    const stride = TILE_SEGMENTS + 1;
+    const h00 = tile.heights[r0 * stride + c0];
+    const h10 = tile.heights[r0 * stride + c1];
+    const h01 = tile.heights[r1 * stride + c0];
+    const h11 = tile.heights[r1 * stride + c1];
+    return h00 + (h10 - h00) * ux + ((h01 + (h11 - h01) * ux) - (h00 + (h10 - h00) * ux)) * uz;
   }
 
   async _loadTileDEM(tile) {
@@ -333,8 +544,10 @@ class RealEarthTerrainManager {
       }
 
       const posAttr = tile.mesh.geometry.attributes.position;
+      const normAttr = tile.mesh.geometry.attributes.normal;
       const meshSegs = TILE_SEGMENTS + 2;
       const mStride = meshSegs + 1;
+      const cellSize = tile.size / TILE_SEGMENTS;
       for (let r = 0; r <= meshSegs; r++) {
         const cr = clamp(r - 1, 0, TILE_SEGMENTS);
         const isSkirtR = r === 0 || r === meshSegs;
@@ -342,73 +555,287 @@ class RealEarthTerrainManager {
           const cc = clamp(c - 1, 0, TILE_SEGMENTS);
           const isSkirt = isSkirtR || c === 0 || c === meshSegs;
           const elev = tile.heights[cr * hStride + cc];
-          posAttr.setY(r * mStride + c, isSkirt ? elev - 220 : elev);
+          const vIdx = r * mStride + c;
+          posAttr.setY(vIdx, isSkirt ? elev - 85 : elev);
+
+          // Compute smooth slope normal purely from the top elevation grid (never polluted by vertical skirt!)
+          const hL = tile.heights[cr * hStride + Math.max(0, cc - 1)];
+          const hR = tile.heights[cr * hStride + Math.min(TILE_SEGMENTS, cc + 1)];
+          const hU = tile.heights[Math.max(0, cr - 1) * hStride + cc];
+          const hD = tile.heights[Math.min(TILE_SEGMENTS, cr + 1) * hStride + cc];
+          const nx = (hL - hR) / (2 * cellSize);
+          const nz = (hU - hD) / (2 * cellSize);
+          const invLen = 1 / Math.hypot(nx, 1, nz);
+          normAttr.setXYZ(vIdx, nx * invLen, invLen, nz * invLen);
         }
       }
 
       posAttr.needsUpdate = true;
-      tile.mesh.geometry.computeVertexNormals();
+      normAttr.needsUpdate = true;
       tile.loadedDem = true;
+
+      // If 3D buildings already decoded before DEM arrived, re-seat them flush on exact hill heights!
+      if (tile.rawBuildings) {
+        this._buildTile3DBuildingsMesh(tile);
+      }
     } catch {}
   }
 
-  async _loadTileSatellite(tile, highResSat) {
-    if (highResSat) {
-      // Stitch 2x2 Zoom 15 Esri World Imagery tiles onto a razor-sharp 512x512 texture (~3.8m/px!)
-      const satZoom = TILE_ZOOM + 1;
-      const baseX = tile.tx * 2;
-      const baseY = tile.ty * 2;
-      const subCoords = [
-        [0, 0, baseX, baseY],
-        [256, 0, baseX + 1, baseY],
-        [0, 256, baseX, baseY + 1],
-        [256, 256, baseX + 1, baseY + 1],
-      ];
-
-      try {
-        const imgs = await Promise.all(
-          subCoords.map(([, , sx, sy]) =>
-            loadCorsImage(
-              `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${satZoom}/${sy}/${sx}`
-            )
-          )
-        );
-        if (tile.disposed) return;
-
-        const canvas = document.createElement('canvas');
-        canvas.width = 512;
-        canvas.height = 512;
-        const ctx = canvas.getContext('2d');
-        imgs.forEach((img, idx) => ctx.drawImage(img, subCoords[idx][0], subCoords[idx][1], 256, 256));
-
-        const tex = new THREE.CanvasTexture(canvas);
-        tex.colorSpace = THREE.SRGBColorSpace;
-        tex.anisotropy = 8;
-        tex.wrapS = THREE.ClampToEdgeWrapping;
-        tex.wrapT = THREE.ClampToEdgeWrapping;
-
-        tile.mesh.material.color.setHex(0xffffff);
-        tile.mesh.material.map = tex;
-        tile.mesh.material.needsUpdate = true;
-        tile.loadedSat = true;
-        return;
-      } catch {}
-    }
-
-    // Outer tiles use fast crisp single Zoom 14 satellite tile
+  async _loadTileSatelliteProgressive(tile, isInner) {
+    // 1. Fast instant Z=14 base satellite preview (<200ms) so there's zero blank tiles
     try {
-      const img = await loadCorsImage(
+      const previewImg = await loadCorsImage(
         `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${TILE_ZOOM}/${tile.ty}/${tile.tx}`
       );
       if (tile.disposed) return;
-      const tex = new THREE.CanvasTexture(img);
+      if (!tile.hasZ16) {
+        const tex = new THREE.CanvasTexture(previewImg);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.anisotropy = Math.min(8, this.maxAnisotropy);
+        tile.mesh.material.color.setHex(0xffffff);
+        tile.mesh.material.map = tex;
+        tile.mesh.material.needsUpdate = true;
+      }
+    } catch {}
+
+    // 2. For inner tiles directly around the eagle, upgrade to crisp 4x4 Zoom 16 (1024x1024 ~1.9m/px!)
+    if (isInner) {
+      await this._upgradeSatelliteToZ16(tile);
+    }
+  }
+
+  async _upgradeSatelliteToZ16(tile) {
+    const satZoom = TILE_ZOOM + 2; // Zoom 16!
+    const baseX = tile.tx * 4;
+    const baseY = tile.ty * 4;
+    const jobs = [];
+    for (let dy = 0; dy < 4; dy++) {
+      for (let dx = 0; dx < 4; dx++) {
+        jobs.push({
+          dx,
+          dy,
+          url: `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${satZoom}/${baseY + dy}/${baseX + dx}`,
+        });
+      }
+    }
+
+    try {
+      const results = await Promise.all(
+        jobs.map((j) => loadCorsImage(j.url).then((img) => ({ ...j, img })).catch(() => null))
+      );
+      if (tile.disposed) return;
+
+      const valid = results.filter(Boolean);
+      if (valid.length < 12) return; // keep Z14 if Z16 missing in remote ocean/pole
+
+      const canvas = document.createElement('canvas');
+      canvas.width = 1024;
+      canvas.height = 1024;
+      const ctx = canvas.getContext('2d');
+      for (const item of valid) {
+        ctx.drawImage(item.img, item.dx * 256, item.dy * 256, 256, 256);
+      }
+
+      const oldMap = tile.mesh.material.map;
+      const tex = new THREE.CanvasTexture(canvas);
       tex.colorSpace = THREE.SRGBColorSpace;
-      tex.anisotropy = 4;
+      tex.anisotropy = Math.min(16, this.maxAnisotropy);
+      tex.wrapS = THREE.ClampToEdgeWrapping;
+      tex.wrapT = THREE.ClampToEdgeWrapping;
+
+      tile.hasZ16 = true;
       tile.mesh.material.color.setHex(0xffffff);
       tile.mesh.material.map = tex;
       tile.mesh.material.needsUpdate = true;
-      tile.loadedSat = true;
+      if (oldMap) oldMap.dispose();
     } catch {}
+  }
+
+  async _loadTile3DBuildings(tile) {
+    if (tile.loadingBuildings || tile.disposed) return;
+    if (!this.osmTileTemplate) return;
+    tile.loadingBuildings = true;
+
+    const url = this.osmTileTemplate
+      .replace('{z}', String(TILE_ZOOM))
+      .replace('{x}', String(tile.tx))
+      .replace('{y}', String(tile.ty));
+
+    try {
+      const res = await fetch(url);
+      if (!res.ok) return;
+      const buf = await res.arrayBuffer();
+      if (tile.disposed) return;
+
+      const vt = new VectorTile(new Pbf(buf));
+      const bLayer = vt.layers.building;
+      if (!bLayer || bLayer.length === 0) return;
+
+      const parsed = [];
+      const limit = Math.min(bLayer.length, 1600);
+      for (let i = 0; i < limit; i++) {
+        const feat = bLayer.feature(i);
+        if (feat.type !== 3 || feat.properties.hide_3d) continue;
+        const rings = feat.loadGeometry();
+        if (!rings || !rings[0] || rings[0].length < 4) continue;
+
+        const extent = feat.extent || 4096;
+        const height = clamp(Number(feat.properties.render_height) || 10, 4, 600);
+        const minHeight = clamp(Number(feat.properties.render_min_height) || 0, 0, height - 2);
+        const rawRing = rings[0];
+
+        // Deduplicate closing vertex & compute signed area to ensure consistent outward normals
+        const pts = [];
+        let cx = 0;
+        let cz = 0;
+        for (let j = 0; j < rawRing.length - 1; j++) {
+          const fx = rawRing[j].x / extent;
+          const fz = rawRing[j].y / extent;
+          pts.push([fx, fz]);
+          cx += fx;
+          cz += fz;
+        }
+        if (pts.length < 3) continue;
+        cx /= pts.length;
+        cz /= pts.length;
+
+        // Signed area in (fx, fz) screen space
+        let area = 0;
+        for (let j = 0; j < pts.length; j++) {
+          const [x0, z0] = pts[j];
+          const [x1, z1] = pts[(j + 1) % pts.length];
+          area += x0 * z1 - x1 * z0;
+        }
+        if (Math.abs(area) < 1e-7) continue;
+        if (area < 0) pts.reverse();
+
+        parsed.push({
+          pts,
+          cx,
+          cz,
+          height,
+          minHeight,
+          colour: feat.properties.colour || null,
+        });
+      }
+
+      if (parsed.length === 0 || tile.disposed) return;
+      tile.rawBuildings = parsed;
+      this._buildTile3DBuildingsMesh(tile);
+    } catch {
+      // Non-fatal on tiles with no buildings
+    }
+  }
+
+  _buildTile3DBuildingsMesh(tile) {
+    if (tile.disposed || !tile.rawBuildings) return;
+    if (tile.buildingsMesh) {
+      this.group.remove(tile.buildingsMesh);
+      tile.buildingsMesh.geometry.dispose();
+      tile.buildingsMesh = null;
+    }
+
+    const positions = [];
+    const normals = [];
+    const uvs = [];
+    const colors = [];
+    const size = tile.size;
+    const tmpCol = new THREE.Color();
+    const roofCol = new THREE.Color();
+
+    for (const b of tile.rawBuildings) {
+      const groundY = this._sampleTileLocalHeight(tile, b.cx, b.cz);
+      const y0 = groundY + b.minHeight - 5.0; // extend foundation below slope so hillside buildings never float
+      const y1 = groundY + b.height;
+
+      // Realistic urban facade tinting by height or real OSM building colour
+      if (b.colour && /^#[0-9a-fA-F]{6}$/.test(b.colour)) {
+        tmpCol.set(b.colour);
+      } else if (b.height > 85) {
+        // Tall skyscrapers: modern architectural steel-glass blue/silver
+        tmpCol.setHSL(0.58 + (b.cx * 0.04), 0.22, 0.72);
+      } else if (b.height > 28) {
+        // Mid-rise urban towers: warm concrete, limestone, slate
+        tmpCol.setHSL(0.08 + ((b.cx + b.cz) % 0.08), 0.14, 0.78);
+      } else {
+        // Neighborhood buildings & houses: natural warm stone/stucco/sandstone
+        tmpCol.setHSL(0.07 + ((b.cz * 3) % 0.06), 0.18, 0.74);
+      }
+      roofCol.copy(tmpCol).multiplyScalar(0.82);
+
+      const n = b.pts.length;
+      const v2d = [];
+
+      // 1. Extruded Vertical Walls
+      for (let i = 0; i < n; i++) {
+        const [fx0, fz0] = b.pts[i];
+        const [fx1, fz1] = b.pts[(i + 1) % n];
+        const x0 = (fx0 - 0.5) * size;
+        const z0 = (fz0 - 0.5) * size;
+        const x1 = (fx1 - 0.5) * size;
+        const z1 = (fz1 - 0.5) * size;
+        v2d.push(new THREE.Vector2(x0, z0));
+
+        const dx = x1 - x0;
+        const dz = z1 - z0;
+        const len = Math.hypot(dx, dz) || 1;
+        const nx = dz / len;
+        const nz = -dx / len;
+        const uSpan = len / 22;
+        const vSpan = (y1 - y0) / 18;
+
+        // Triangle 1: (0,y0) -> (1,y0) -> (1,y1)
+        positions.push(x0, y0, z0, x1, y0, z1, x1, y1, z1);
+        normals.push(nx, 0, nz, nx, 0, nz, nx, 0, nz);
+        uvs.push(0, 0, uSpan, 0, uSpan, vSpan);
+        colors.push(
+          tmpCol.r, tmpCol.g, tmpCol.b,
+          tmpCol.r, tmpCol.g, tmpCol.b,
+          tmpCol.r, tmpCol.g, tmpCol.b
+        );
+
+        // Triangle 2: (0,y0) -> (1,y1) -> (0,y1)
+        positions.push(x0, y0, z0, x1, y1, z1, x0, y1, z0);
+        normals.push(nx, 0, nz, nx, 0, nz, nx, 0, nz);
+        uvs.push(0, 0, uSpan, vSpan, 0, vSpan);
+        colors.push(
+          tmpCol.r, tmpCol.g, tmpCol.b,
+          tmpCol.r, tmpCol.g, tmpCol.b,
+          tmpCol.r, tmpCol.g, tmpCol.b
+        );
+      }
+
+      // 2. Triangulated Flat Roof Cap (handles complex concave skyscrapers!)
+      const tris = THREE.ShapeUtils.triangulateShape(v2d, []);
+      for (let t = 0; t < tris.length; t++) {
+        const [ia, ib, ic] = tris[t];
+        const pa = v2d[ia];
+        const pb = v2d[ib];
+        const pc = v2d[ic];
+        // Upward-facing roof winding
+        positions.push(pa.x, y1, pa.y, pc.x, y1, pc.y, pb.x, y1, pb.y);
+        normals.push(0, 1, 0, 0, 1, 0, 0, 1, 0);
+        uvs.push(0.05, 0.05, 0.05, 0.05, 0.05, 0.05);
+        colors.push(
+          roofCol.r, roofCol.g, roofCol.b,
+          roofCol.r, roofCol.g, roofCol.b,
+          roofCol.r, roofCol.g, roofCol.b
+        );
+      }
+    }
+
+    if (positions.length === 0) return;
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+
+    const mesh = new THREE.Mesh(geo, this.buildingMat);
+    mesh.position.set(tile.worldX, 0, tile.worldZ);
+    this.group.add(mesh);
+    tile.buildingsMesh = mesh;
   }
 
   getElevationAt(wx, wz) {
@@ -418,23 +845,7 @@ class RealEarthTerrainManager {
     const ty = Math.floor(tyFloat);
     const tile = this.tiles.get(`${tx}_${ty}`);
     if (!tile || !tile.loadedDem) return null;
-
-    const fx = clamp(txFloat - tx, 0, 0.9999) * TILE_SEGMENTS;
-    const fy = clamp(tyFloat - ty, 0, 0.9999) * TILE_SEGMENTS;
-    const c0 = Math.floor(fx);
-    const r0 = Math.floor(fy);
-    const c1 = Math.min(TILE_SEGMENTS, c0 + 1);
-    const r1 = Math.min(TILE_SEGMENTS, r0 + 1);
-    const ux = fx - c0;
-    const uy = fy - r0;
-
-    const stride = TILE_SEGMENTS + 1;
-    const h00 = tile.heights[r0 * stride + c0];
-    const h10 = tile.heights[r0 * stride + c1];
-    const h01 = tile.heights[r1 * stride + c0];
-    const h11 = tile.heights[r1 * stride + c1];
-
-    return h00 + (h10 - h00) * ux + ((h01 + (h11 - h01) * ux) - (h00 + (h10 - h00) * ux)) * uy;
+    return this._sampleTileLocalHeight(tile, txFloat - tx, tyFloat - ty);
   }
 }
 
@@ -541,27 +952,25 @@ class Google3DTilesManager {
 }
 
 // ==================== PHOTOREALISTIC VERTEX-SKINNED 3D BALD EAGLE ====================
-// Uses studio-photographed Bald Eagle feather PBR textures + smooth anatomical lofted torso/head
-// + continuous vertex-deformed cambered airfoil wings with real separated primary flight feathers.
 function buildPhotorealisticEagle() {
   const root = new THREE.Group();
   const loader = new THREE.TextureLoader();
 
-  const wingTex = loader.load('./assets/eagle_wing.png?v=12');
+  const wingTex = loader.load('./assets/eagle_wing.png?v=13');
   wingTex.colorSpace = THREE.SRGBColorSpace;
   wingTex.anisotropy = 8;
 
-  const tailTex = loader.load('./assets/eagle_tail.png?v=12');
+  const tailTex = loader.load('./assets/eagle_tail.png?v=13');
   tailTex.colorSpace = THREE.SRGBColorSpace;
   tailTex.anisotropy = 8;
 
-  const bodyTex = loader.load('./assets/eagle_plumage.jpg?v=12');
+  const bodyTex = loader.load('./assets/eagle_plumage.jpg?v=13');
   bodyTex.colorSpace = THREE.SRGBColorSpace;
   bodyTex.wrapS = THREE.RepeatWrapping;
   bodyTex.wrapT = THREE.RepeatWrapping;
   bodyTex.repeat.set(2, 2);
 
-  const headTex = loader.load('./assets/eagle_head.jpg?v=12');
+  const headTex = loader.load('./assets/eagle_head.jpg?v=13');
   headTex.colorSpace = THREE.SRGBColorSpace;
   headTex.wrapS = THREE.RepeatWrapping;
   headTex.wrapT = THREE.RepeatWrapping;
@@ -583,29 +992,10 @@ function buildPhotorealisticEagle() {
     metalness: 0.02,
   });
 
-  const beakMat = new THREE.MeshStandardMaterial({
-    color: 0xeeb324,
-    roughness: 0.28,
-    metalness: 0.08,
-  });
-
-  const beakTipMat = new THREE.MeshStandardMaterial({
-    color: 0xc98b12,
-    roughness: 0.26,
-    metalness: 0.1,
-  });
-
-  const eyeIrisMat = new THREE.MeshStandardMaterial({
-    color: 0xf4c430,
-    roughness: 0.15,
-    metalness: 0.25,
-  });
-
-  const pupilMat = new THREE.MeshStandardMaterial({
-    color: 0x050608,
-    roughness: 0.05,
-    metalness: 0.7,
-  });
+  const beakMat = new THREE.MeshStandardMaterial({ color: 0xeeb324, roughness: 0.28, metalness: 0.08 });
+  const beakTipMat = new THREE.MeshStandardMaterial({ color: 0xc98b12, roughness: 0.26, metalness: 0.1 });
+  const eyeIrisMat = new THREE.MeshStandardMaterial({ color: 0xf4c430, roughness: 0.15, metalness: 0.25 });
+  const pupilMat = new THREE.MeshStandardMaterial({ color: 0x050608, roughness: 0.05, metalness: 0.7 });
 
   const wingMat = new THREE.MeshStandardMaterial({
     map: wingTex,
@@ -629,31 +1019,28 @@ function buildPhotorealisticEagle() {
     metalness: 0.02,
   });
 
-  // 1. Organically Lofted Anatomical Eagle Torso (Lathe profile oriented along -Z forward)
+  // 1. Organically Lofted Anatomical Torso
   const torsoProfile = [
-    new THREE.Vector2(0.02, -1.65), // tail root
+    new THREE.Vector2(0.02, -1.65),
     new THREE.Vector2(0.28, -1.35),
     new THREE.Vector2(0.46, -0.82),
-    new THREE.Vector2(0.62, -0.15), // deep muscular chest/back
-    new THREE.Vector2(0.66, 0.42),  // broad breast
-    new THREE.Vector2(0.56, 0.92),  // shoulders
-    new THREE.Vector2(0.42, 1.28),  // neck base
+    new THREE.Vector2(0.62, -0.15),
+    new THREE.Vector2(0.66, 0.42),
+    new THREE.Vector2(0.56, 0.92),
+    new THREE.Vector2(0.42, 1.28),
     new THREE.Vector2(0.05, 1.38),
   ];
   const torsoGeo = new THREE.LatheGeometry(torsoProfile, 24);
-  torsoGeo.rotateX(-Math.PI * 0.5); // +Y lathe axis -> -Z forward!
-  torsoGeo.scale(1.04, 0.84, 1.0); // slightly wider across shoulders, streamlined vertically
-  const torsoMesh = new THREE.Mesh(torsoGeo, bodyMat);
-  root.add(torsoMesh);
+  torsoGeo.rotateX(-Math.PI * 0.5);
+  torsoGeo.scale(1.04, 0.84, 1.0);
+  root.add(new THREE.Mesh(torsoGeo, bodyMat));
 
-  // Feathered shoulder mantle blending torso cleanly into wing roots
   const shoulderGeo = new THREE.SphereGeometry(0.62, 16, 12);
   shoulderGeo.scale(1.42, 0.62, 1.35);
   const shoulderMesh = new THREE.Mesh(shoulderGeo, bodyMat);
   shoulderMesh.position.set(0, 0.14, -0.25);
   root.add(shoulderMesh);
 
-  // Tucked feathered thighs & golden talons underneath tail base
   [-0.22, 0.22].forEach((sx) => {
     const thigh = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8), bodyMat);
     thigh.scale.set(0.85, 0.8, 1.45);
@@ -665,7 +1052,7 @@ function buildPhotorealisticEagle() {
     root.add(tarsus);
   });
 
-  // 2. Sculpted Snow-White Head, Feathered Neck Mantle & Curved Hooked Raptor Beak
+  // 2. Sculpted Snow-White Head & Curved Hooked Raptor Beak
   const headGroup = new THREE.Group();
   headGroup.position.set(0, 0.14, -1.16);
 
@@ -673,7 +1060,7 @@ function buildPhotorealisticEagle() {
     new THREE.Vector2(0.46, 0.0),
     new THREE.Vector2(0.42, 0.26),
     new THREE.Vector2(0.35, 0.55),
-    new THREE.Vector2(0.34, 0.86), // crown
+    new THREE.Vector2(0.34, 0.86),
     new THREE.Vector2(0.24, 1.08),
     new THREE.Vector2(0.04, 1.18),
   ];
@@ -684,7 +1071,6 @@ function buildPhotorealisticEagle() {
   headMesh.position.set(0, 0.04, 0.08);
   headGroup.add(headMesh);
 
-  // Curved anatomical upper & hooked raptor beak
   const beakCurve = new THREE.CatmullRomCurve3([
     new THREE.Vector3(0, 0.06, -0.92),
     new THREE.Vector3(0, 0.08, -1.24),
@@ -718,7 +1104,6 @@ function buildPhotorealisticEagle() {
   lowerMandible.position.set(0, -0.02, -1.16);
   headGroup.add(lowerMandible);
 
-  // Fierce amber eagle eyes + overhanging supraorbital brow ridge
   [-0.21, 0.21].forEach((sx) => {
     const eye = new THREE.Mesh(new THREE.SphereGeometry(0.052, 10, 10), eyeIrisMat);
     eye.position.set(sx, 0.14, -0.78);
@@ -734,14 +1119,13 @@ function buildPhotorealisticEagle() {
 
   root.add(headGroup);
 
-  // 3. Continuous Vertex-Skinned Photorealistic Feathered Wings (Right + Left)
+  // 3. Continuous Vertex-Skinned Photorealistic Feathered Wings
   const WING_COLS = 18;
   const WING_ROWS = 5;
   const WING_SPAN = 5.45;
   const WING_CHORD = 2.26;
 
   function createFeatheredWingMesh(side) {
-    // side = +1 (right wing, u=0 shoulder -> u=1 tip), -1 (left wing, mirrored cleanly)
     const geo = new THREE.PlaneGeometry(WING_SPAN, WING_CHORD, WING_COLS, WING_ROWS);
     geo.rotateX(-Math.PI * 0.5);
 
@@ -750,18 +1134,14 @@ function buildPhotorealisticEagle() {
     const baseData = [];
 
     for (let r = 0; r <= WING_ROWS; r++) {
-      const vChord = r / WING_ROWS; // 0 = leading edge (-Z), 1 = trailing feather tips (+Z)
+      const vChord = r / WING_ROWS;
       for (let c = 0; c <= WING_COLS; c++) {
-        const uSpan = c / WING_COLS; // 0 = shoulder root, 1 = outermost primary wingtip
+        const uSpan = c / WING_COLS;
         const idx = r * (WING_COLS + 1) + c;
-
-        // Airfoil camber: thicker lift arch near leading edge (vChord ~ 0.28), tapering thin at tips
         const camber = Math.sin(vChord * Math.PI) * 0.24 * (1 - uSpan * 0.65);
         const baseX = side * (0.28 + uSpan * WING_SPAN);
         const baseZ = -0.95 + vChord * WING_CHORD + Math.pow(uSpan, 1.55) * 0.32;
-
         posAttr.setXYZ(idx, baseX, camber, baseZ);
-        // eagle_wing.png has shoulder at left (u=0), tip at right (u=1), leading edge at top (v=1), trailing at bottom (v=0)
         uvAttr.setXY(idx, uSpan, 1 - vChord);
         baseData.push({ idx, uSpan, vChord, camber, baseX, baseZ });
       }
@@ -787,48 +1167,36 @@ function buildPhotorealisticEagle() {
   const tPos = tailGeo.attributes.position;
   for (let i = 0; i < tPos.count; i++) {
     const x = tPos.getX(i);
-    const z = tPos.getZ(i);
-    // Shift so tail root sits cleanly at z = 0 and fans backward to z = +1.92 with subtle natural arch
-    const zShifted = z + 0.96;
+    const z = tPos.getZ(i) + 0.96;
     const archY = -Math.pow(x / 1.5, 2) * 0.12;
-    tPos.setXYZ(i, x, archY, zShifted);
+    tPos.setXYZ(i, x, archY, z);
   }
   tPos.needsUpdate = true;
   tailGeo.computeVertexNormals();
-  const tailMesh = new THREE.Mesh(tailGeo, tailMat);
-  tailGroup.add(tailMesh);
+  tailGroup.add(new THREE.Mesh(tailGeo, tailMat));
   root.add(tailGroup);
 
-  // Real-time organic biomechanical wing vertex deformation!
   function updateWings(wingPhase, flapStrength, diveTuck, flareAmt, bankSteer, timeSec) {
     const breeze = Math.sin(timeSec * 2.4) * 0.05;
 
     [rightWing, leftWing].forEach(({ geo, baseData, side }) => {
       const pos = geo.attributes.position;
-      // Subtle asymmetric aileron micro-flex when banking
       const bankFlex = -side * bankSteer * 0.14;
 
       for (let i = 0; i < baseData.length; i++) {
         const { idx, uSpan, vChord, camber, baseZ } = baseData[i];
-
-        // 1. Traveling biomechanical wave along wingspan (shoulder drives, wrist & primaries whip with phase lag)
         const wave = Math.sin(wingPhase - uSpan * 1.45) * flapStrength;
         const flapY = wave * (0.25 + Math.pow(uSpan, 1.25) * 2.45);
-        // Subtle inward pull at peak upstroke/downstroke to preserve real wing bone length!
         const spanForeshorten = 1 - Math.abs(wave) * 0.13 * uSpan - diveTuck * 0.28 * Math.pow(uSpan, 1.15);
 
-        // 2. Iconic Bald Eagle soaring silhouette: subtle arch + primary wingtip feathers curling UP under lift!
         const soaringArch = Math.sin(uSpan * Math.PI) * 0.28 * (1 - flapStrength * 0.6) * (1 - diveTuck);
         const primaryTipCurl = Math.pow(Math.max(0, (uSpan - 0.62) / 0.38), 1.8) * 0.72 * (1 - diveTuck * 0.85);
         const dihedralY = uSpan * (0.14 + breeze + bankFlex + flareAmt * 0.45) - diveTuck * uSpan * 0.42;
 
-        // 3. Feather twist (pronation on downstroke, cupping air on flare)
         const twist = (vChord - 0.3) * (
           Math.cos(wingPhase - uSpan * 1.1) * flapStrength * 0.38 * uSpan +
           flareAmt * 0.72 * (0.35 + uSpan * 0.65)
         );
-
-        // 4. Aerodynamic sweep back during steep high-speed stoop dive
         const sweepBackZ = Math.pow(uSpan, 1.35) * (diveTuck * 2.55 - flareAmt * 0.45);
 
         const x = side * (0.28 + uSpan * WING_SPAN * spanForeshorten);
@@ -846,10 +1214,8 @@ function buildPhotorealisticEagle() {
   return { root, headGroup, tailGroup, updateWings };
 }
 
-// Build Delicate Wispy Rising Sunlit Thermal Air-Streamlines (subtle & realistic!)
 function buildThermalColumn() {
   const g = new THREE.Group();
-  const ribbons = [];
   for (let i = 0; i < 4; i++) {
     const pts = [];
     const baseAngle = (i / 4) * Math.PI * 2;
@@ -860,20 +1226,12 @@ function buildThermalColumn() {
       pts.push(new THREE.Vector3(Math.cos(a) * r, t * 280, Math.sin(a) * r));
     }
     const geo = new THREE.BufferGeometry().setFromPoints(pts);
-    const mat = new THREE.LineBasicMaterial({
-      color: 0xfff8e6,
-      transparent: true,
-      opacity: 0.22,
-      depthWrite: false,
-    });
-    const line = new THREE.Line(geo, mat);
-    g.add(line);
-    ribbons.push(line);
+    const mat = new THREE.LineBasicMaterial({ color: 0xfff8e6, transparent: true, opacity: 0.2, depthWrite: false });
+    g.add(new THREE.Line(geo, mat));
   }
-  return { mesh: g, ribbons };
+  return { mesh: g };
 }
 
-// Build Course Ring (only shown in optional Ring Course mode)
 function buildCourseRing() {
   const g = new THREE.Group();
   const outerMat = new THREE.MeshStandardMaterial({
@@ -883,11 +1241,7 @@ function buildCourseRing() {
     roughness: 0.25,
     metalness: 0.45,
   });
-  const innerMat = new THREE.MeshBasicMaterial({
-    color: 0x38bdf8,
-    transparent: true,
-    opacity: 0.72,
-  });
+  const innerMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.72 });
   g.add(new THREE.Mesh(new THREE.TorusGeometry(28, 1.15, 10, 32), outerMat));
   g.add(new THREE.Mesh(new THREE.TorusGeometry(13, 0.42, 8, 24), innerMat));
   return { mesh: g, outerMat, innerMat };
@@ -905,20 +1259,19 @@ class SoarGame {
     this.motion = new PhoneMotionController({ maxRollDeg: 34, maxPitchDeg: 26, deadzone: 0.04 });
     this.audio = new SimAudioEngine();
 
-    this.mode = 'free'; // 'free' | 'course'
-    this.state = 'menu'; // 'menu' | 'playing' | 'paused'
-    this.camIndex = 0; // 0 CHASE, 1 EAGLE POV, 2 SCENIC
-    this.lightingIndex = 0; // 0 GOLDEN, 1 DAY, 2 SUNSET
+    this.mode = 'free';
+    this.state = 'menu';
+    this.camIndex = 0;
+    this.lightingIndex = 0;
     this.bestScore = this._loadInt(STORAGE_BEST_KEY);
-    this.currentLandmark = LANDMARKS[0];
+    this.currentLandmark = LANDMARKS[0]; // Starts over San Francisco (Real 3D Skyscrapers + Bay + Hills!)
     this.googleApiKey = this._loadStr(STORAGE_GKEY, '');
 
-    // Eagle 3D Flight State
-    this.pos = new THREE.Vector3(0, 1950, 0);
+    this.pos = new THREE.Vector3(0, 310, 0);
     this.yaw = LANDMARKS[0].heading;
     this.pitch = 0;
     this.roll = 0;
-    this.speed = 44;
+    this.speed = 42;
     this.stamina = 100;
     this.wingPhase = 0;
     this.flapStrength = 0;
@@ -926,7 +1279,6 @@ class SoarGame {
     this.inThermal = false;
     this.thermalCooldown = 0;
 
-    // Score & Rings
     this.score = 0;
     this.ringsCleared = 0;
     this.streak = 1;
@@ -938,6 +1290,9 @@ class SoarGame {
     this._bindUI();
     this._resize();
     window.addEventListener('resize', () => this._resize());
+
+    document.getElementById('hud-place').textContent = this.currentLandmark.name;
+    document.getElementById('hud-gps').textContent = formatGps(this.currentLandmark.lat, this.currentLandmark.lon);
 
     if (this.googleApiKey) {
       document.getElementById('input-google-key').value = this.googleApiKey;
@@ -972,23 +1327,27 @@ class SoarGame {
     });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.02;
+    this.renderer.toneMappingExposure = 1.04;
 
     this.scene = new THREE.Scene();
-    this.scene.fog = new THREE.FogExp2(0xc9d7e3, 0.00018);
+    this.scene.fog = new THREE.FogExp2(0xc8d8e6, 0.00014);
 
-    this.camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.4, 18000);
+    this.camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.4, 22000);
     this.scene.add(this.camera);
 
-    // Physical Rayleigh + Mie Atmospheric Scattering Sky!
+    // Physical Rayleigh + Mie Atmospheric Scattering Sky
     this.sky = new Sky();
     this.sky.scale.setScalar(20000);
     this.scene.add(this.sky);
 
-    this.hemiLight = new THREE.HemisphereLight(0x9ec8f0, 0x6b533b, 1.25);
+    // Seamless GLSL Volumetric FBM Atmospheric Cloud Dome (zero fake sticker sprites!)
+    this.cloudDome = createVolumetricCloudDome();
+    this.scene.add(this.cloudDome.mesh);
+
+    this.hemiLight = new THREE.HemisphereLight(0xaad2f5, 0x7a6550, 1.38);
     this.scene.add(this.hemiLight);
 
-    this.sunLight = new THREE.DirectionalLight(0xffe4b8, 2.8);
+    this.sunLight = new THREE.DirectionalLight(0xffe6bd, 2.75);
     this.scene.add(this.sunLight);
   }
 
@@ -1007,62 +1366,36 @@ class SoarGame {
     uniforms['mieDirectionalG'].value = p.mieDirectionalG;
     uniforms['sunPosition'].value.copy(sunDir);
 
+    this.cloudDome.uniforms.uSunDir.value.copy(sunDir);
+    this.cloudDome.uniforms.uSunColor.value.setHex(p.cloudSun);
+    this.cloudDome.uniforms.uShadowColor.value.setHex(p.cloudShadow);
+
     this.sunLight.color.setHex(p.sunColor);
     this.sunLight.intensity = p.sunIntensity;
     this.sunLight.position.copy(sunDir).multiplyScalar(3000);
 
     this.hemiLight.color.setHex(p.hemiSky);
     this.hemiLight.groundColor.setHex(p.hemiGround);
-    this.hemiLight.intensity = p.hemiIntensity + 0.25;
+    this.hemiLight.intensity = p.hemiIntensity;
 
     this.scene.fog.color.setHex(p.fogColor);
     this.scene.fog.density = p.fogDensity;
     this.renderer.toneMappingExposure = p.exposure;
-
-    if (this.cloudSprites) {
-      this.cloudSprites.forEach((sp) => sp.material.color.setHex(p.cloudTint));
-    }
 
     const timeBtn = document.getElementById('btn-time');
     if (timeBtn) timeBtn.textContent = `SUN: ${p.name}`;
   }
 
   _initWorld() {
-    // High-Definition Real Earth Satellite + DEM Terrain Streamer
-    this.terrain = new RealEarthTerrainManager(this.scene);
+    const maxAniso = this.renderer.capabilities.getMaxAnisotropy();
+    this.terrain = new RealEarthTerrainManager(this.scene, maxAniso);
     this.terrain.setOrigin(this.currentLandmark.lat, this.currentLandmark.lon);
 
-    // Optional Google Photorealistic 3D Tiles Layer
     this.googleTiles = new Google3DTilesManager(this.scene, this.camera, this.renderer);
 
-    // Photorealistic Billowy Cumulus Cloud Sprites (clean count for zero overdraw)
-    const cloudTex = new THREE.TextureLoader().load('./assets/cloud_puff.png?v=12');
-    cloudTex.colorSpace = THREE.SRGBColorSpace;
-    this.cloudSprites = [];
-    for (let i = 0; i < 14; i++) {
-      const mat = new THREE.SpriteMaterial({
-        map: cloudTex,
-        color: 0xfff3e0,
-        transparent: true,
-        opacity: 0.65 + Math.random() * 0.22,
-        depthWrite: false,
-        fog: true,
-      });
-      const sp = new THREE.Sprite(mat);
-      const scaleW = 380 + Math.random() * 440;
-      sp.scale.set(scaleW, scaleW * 0.54, 1);
-      const angle = (i / 14) * Math.PI * 2 + Math.random() * 0.3;
-      const dist = 1400 + Math.random() * 2400;
-      sp.position.set(Math.cos(angle) * dist, 2500 + Math.random() * 900, Math.sin(angle) * dist);
-      this.scene.add(sp);
-      this.cloudSprites.push(sp);
-    }
-
-    // Photorealistic Vertex-Skinned 3D Bald Eagle
     this.eagle = buildPhotorealisticEagle();
     this.scene.add(this.eagle.root);
 
-    // Subtle Rising Sunlit Thermal Air-Wisps
     this.thermals = [];
     for (let i = 0; i < 8; i++) {
       const th = buildThermalColumn();
@@ -1071,7 +1404,6 @@ class SoarGame {
     }
     this._scatterThermalsAround(0, 0);
 
-    // Optional Course Rings
     this.rings = [];
     this._resetCourseRings();
   }
@@ -1113,7 +1445,7 @@ class SoarGame {
     const nx = fromPos.x - Math.sin(heading) * dist;
     const nz = fromPos.z - Math.cos(heading) * dist;
     const ground = this.terrain.getElevationAt(nx, nz) ?? Math.max(0, fromPos.y - 190);
-    const ny = Math.max(ground + 85, fromPos.y + (Math.random() - 0.5) * 60);
+    const ny = Math.max(ground + 115, fromPos.y + (Math.random() - 0.5) * 60);
     built.mesh.position.set(nx, ny, nz);
     built.mesh.rotation.y = heading;
     this.scene.add(built.mesh);
@@ -1130,18 +1462,18 @@ class SoarGame {
     });
   }
 
-  teleportToLocation({ name, short, lat, lon, startAgl = 210, heading = 0 }) {
+  teleportToLocation({ name, short, lat, lon, startAgl = 260, heading = 0 }) {
     this.currentLandmark = { name, short: short || name, lat, lon, startAgl, heading };
     this.terrain.setOrigin(lat, lon);
     if (this.googleTiles.active) {
       this.googleTiles.recenter(lat, lon);
     }
 
-    this.pos.set(0, 650, 0);
+    this.pos.set(0, startAgl + 60, 0);
     this.yaw = heading;
     this.pitch = 0;
     this.roll = 0;
-    this.speed = 44;
+    this.speed = 42;
     this.needsInitialElevationSnap = true;
 
     document.getElementById('hud-place').textContent = name.toUpperCase();
@@ -1173,7 +1505,7 @@ class SoarGame {
       const lon = parseFloat(hit.lon);
       const shortName = (hit.display_name || q).split(',').slice(0, 2).join(', ');
       statusEl.textContent = `Found: ${shortName} (${formatGps(lat, lon)})`;
-      this.teleportToLocation({ name: shortName, short: shortName, lat, lon, startAgl: 210, heading: 0 });
+      this.teleportToLocation({ name: shortName, short: shortName, lat, lon, startAgl: 260, heading: 0 });
     } catch {
       statusEl.textContent = 'Search unavailable right now — pick a landmark preset above!';
     }
@@ -1212,7 +1544,7 @@ class SoarGame {
     document.getElementById('input-google-key').value = '';
     this.terrain.setVisible(true);
     this._syncEnginePills(false);
-    document.getElementById('google-key-status').textContent = 'Using 100% Free High-Def Real Satellite + 3D Elevation Terrain.';
+    document.getElementById('google-key-status').textContent = 'Using Free Ultra-HD Satellite + Real 3D Buildings & Terrain.';
   }
 
   _syncEnginePills(isGoogle) {
@@ -1220,7 +1552,7 @@ class SoarGame {
     const modalPill = document.getElementById('modal-engine-pill');
     [hudPill, modalPill].forEach((el) => {
       if (!el) return;
-      el.textContent = isGoogle ? 'GOOGLE 3D MAPS' : 'REAL SATELLITE HD';
+      el.textContent = isGoogle ? 'GOOGLE 3D MAPS' : '3D SATELLITE HD';
       el.classList.toggle('google', isGoogle);
     });
   }
@@ -1436,6 +1768,7 @@ class SoarGame {
     });
 
     this._syncCameraUI();
+    this._syncEnginePills(false);
   }
 
   _syncCameraUI() {
@@ -1510,11 +1843,9 @@ class SoarGame {
     const flareVal = flaring ? 1.0 : 0.0;
     this.eagle.updateWings(this.wingPhase, this.flapStrength, diving, flareVal, bankInput, nowSec);
 
-    // Eagle head gazes naturally into turns & pitches into dives
     this.eagle.headGroup.rotation.y = lerp(this.eagle.headGroup.rotation.y, -bankInput * 0.34, Math.min(1, dt * 7));
     this.eagle.headGroup.rotation.x = lerp(this.eagle.headGroup.rotation.x, -this.pitch * 0.22, Math.min(1, dt * 7));
 
-    // Tail fan spreads wide during flaring & narrows sleekly in dives
     const tailSpreadX = lerp(this.eagle.tailGroup.scale.x, flaring ? 1.32 : 1.0 - diving * 0.32, Math.min(1, dt * 7));
     this.eagle.tailGroup.scale.set(tailSpreadX, 1, 1);
     this.eagle.tailGroup.rotation.x = lerp(
@@ -1524,7 +1855,6 @@ class SoarGame {
     );
     this.eagle.tailGroup.rotation.z = lerp(this.eagle.tailGroup.rotation.z, -bankInput * 0.22, Math.min(1, dt * 7));
 
-    // Organic vertical body lift bob during wingbeats
     const bob = Math.sin(this.wingPhase) * this.flapStrength * 0.42;
     this.eagle.root.position.copy(this.pos);
     this.eagle.root.position.y -= bob;
@@ -1543,10 +1873,6 @@ class SoarGame {
       this.pos.y = groundAtEagle + this.currentLandmark.startAgl;
       this._scatterThermalsAround(this.pos.x, this.pos.z);
       this._resetCourseRings();
-      // Position photographic cumulus clouds cleanly across the sky above local ridges
-      this.cloudSprites.forEach((sp) => {
-        sp.position.y = groundAtEagle + 360 + Math.random() * 560;
-      });
       this.needsInitialElevationSnap = false;
     }
 
@@ -1560,7 +1886,7 @@ class SoarGame {
       if (groundAtEagle !== null) {
         this.pos.y = lerp(this.pos.y, groundAtEagle + this.currentLandmark.startAgl, dt * 1.4);
       }
-      this._updateWorld(dt);
+      this._updateWorld(dt, nowSec);
       this._animateEagle(dt, Math.sin(t * 2.2) > 0.72, 0, false, this.roll, nowSec);
       this._updateCamera(dt, false);
       this.hudCtx.clearRect(0, 0, window.innerWidth, window.innerHeight);
@@ -1575,7 +1901,6 @@ class SoarGame {
       return;
     }
 
-    // ==================== ACTIVE EAGLE SOARING PHYSICS ====================
     const ctrl = this.motion.update(dt);
     const flaring = ctrl.brake;
     const wantFlap = ctrl.boost && this.stamina > 3 && !flaring;
@@ -1611,7 +1936,6 @@ class SoarGame {
     this.speed += ((targetSpeed - this.speed) * 1.65 + gravityAccel) * dt;
     this.speed = clamp(this.speed, 21, 94);
 
-    // Rising Thermal Updrafts
     this.inThermal = false;
     if (this.thermalCooldown > 0) this.thermalCooldown -= dt;
     for (const th of this.thermals) {
@@ -1649,7 +1973,7 @@ class SoarGame {
     this.pos.y += verticalBoost * dt;
 
     const groundY = groundAtEagle ?? 0;
-    const minSafeY = groundY + 18;
+    const minSafeY = groundY + 24;
     if (this.pos.y < minSafeY) {
       this.pos.y = lerp(this.pos.y, minSafeY + 6, Math.min(1, dt * 8));
       this.pitch = Math.max(0.14, this.pitch);
@@ -1693,7 +2017,7 @@ class SoarGame {
       paused: false,
     });
 
-    this._updateWorld(dt);
+    this._updateWorld(dt, nowSec);
     this._animateEagle(dt, flapping, diving, flaring, ctrl.steer, nowSec);
     this._updateCamera(dt, diving > 0.45);
     this._updateHUD(agl, flapping, diving, flaring);
@@ -1701,23 +2025,13 @@ class SoarGame {
     this.renderer.render(this.scene, this.camera);
   }
 
-  _updateWorld(dt) {
+  _updateWorld(dt, nowSec) {
     this.terrain.updateAround(this.pos.x, this.pos.z);
     this.googleTiles.update();
     this.sky.position.copy(this.pos);
+    this.cloudDome.mesh.position.copy(this.pos);
+    this.cloudDome.uniforms.uTime.value = nowSec;
 
-    // Recycle soft photographic cumulus cloud sprites smoothly across horizon
-    for (const sp of this.cloudSprites) {
-      if (sp.position.x - this.pos.x > 3800) sp.position.x -= 7600;
-      else if (sp.position.x - this.pos.x < -3800) sp.position.x += 7600;
-      if (sp.position.z - this.pos.z > 3800) sp.position.z -= 7600;
-      else if (sp.position.z - this.pos.z < -3800) sp.position.z += 7600;
-      // Soft proximity fade so flying through a cloud never pops hard
-      const d = sp.position.distanceTo(this.pos);
-      sp.material.opacity = clamp((d - 160) / 480, 0.08, 0.78);
-    }
-
-    // Gently rotate wispy rising air-streamlines
     for (const th of this.thermals) {
       th.mesh.rotation.y += dt * 0.55;
     }
@@ -1736,11 +2050,10 @@ class SoarGame {
     const euler = new THREE.Euler(this.pitch, this.yaw, -this.roll * 0.4, 'YXZ');
 
     if (mode === 'CHASE') {
-      // Tighter cinematic documentary chase framing so the photorealistic feathered eagle fills center stage!
-      const offset = new THREE.Vector3(0, 3.6, 12.6 + (fastDive ? 2.2 : 0)).applyEuler(euler);
+      const offset = new THREE.Vector3(0, 5.8, 13.4 + (fastDive ? 2.2 : 0)).applyEuler(euler);
       const desired = this.pos.clone().add(offset);
       this.camera.position.lerp(desired, Math.min(1, dt * 8.5));
-      const look = new THREE.Vector3(0, 0.4, -36).applyEuler(euler).add(this.pos);
+      const look = new THREE.Vector3(0, -1.6, -34).applyEuler(euler).add(this.pos);
       this.camera.up.lerp(new THREE.Vector3(0, 1, 0), Math.min(1, dt * 7));
       this.camera.lookAt(look);
     } else if (mode === 'EAGLE POV') {
