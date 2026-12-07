@@ -1,6 +1,8 @@
 // MOTION ARCADE HUB — Ambient 3D backdrop, high-score sync, and shared camera toggle
 
 const KEYS = {
+  apexBest: 'apex_high_score',
+  aeroBest: 'aero_high_score',
   slashBest: 'slash_high_score',
   swerveBest: 'swerve_high_score',
   strikeBest: 'strike_high_score',
@@ -33,25 +35,25 @@ function writeStr(key, value) {
 }
 
 function initHubUI() {
+  const apexBest = readInt(KEYS.apexBest);
+  const aeroBest = readInt(KEYS.aeroBest);
   const slashBest = readInt(KEYS.slashBest);
   const swerveBest = readInt(KEYS.swerveBest);
   const strikeBest = readInt(KEYS.strikeBest);
-  const totalBest = slashBest + swerveBest + strikeBest;
+  const totalBest = apexBest + aeroBest + slashBest + swerveBest + strikeBest;
 
-  const slashBadge = document.getElementById('badge-best-slash');
-  const swerveBadge = document.getElementById('badge-best-swerve');
-  const strikeBadge = document.getElementById('badge-best-strike');
+  const setBadge = (id, val) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = val > 0 ? `BEST ${val.toLocaleString()}` : 'NEW';
+  };
+
+  setBadge('badge-best-apex', apexBest);
+  setBadge('badge-best-aero', aeroBest);
+  setBadge('badge-best-slash', slashBest);
+  setBadge('badge-best-swerve', swerveBest);
+  setBadge('badge-best-strike', strikeBest);
+
   const totalPill = document.getElementById('total-score-pill');
-
-  if (slashBadge) {
-    slashBadge.textContent = slashBest > 0 ? `BEST ${slashBest.toLocaleString()}` : 'NEW';
-  }
-  if (swerveBadge) {
-    swerveBadge.textContent = swerveBest > 0 ? `BEST ${swerveBest.toLocaleString()}` : 'NEW';
-  }
-  if (strikeBadge) {
-    strikeBadge.textContent = strikeBest > 0 ? `BEST ${strikeBest.toLocaleString()}` : 'NEW';
-  }
   if (totalPill) {
     totalPill.textContent = `TOTAL ${totalBest.toLocaleString()}`;
   }

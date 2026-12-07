@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#070b11" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="description" content="AERO — Real 3D Alpine & Ocean Fighter Jet Flight Simulator. Cast your phone screen to a TV and fly with your phone gyroscope yoke." />
+  <title>AERO — 3D Gyro Flight Simulator</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:ital,wght@0,600;0,700;1,700&family=JetBrains+Mono:wght@500;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../../shared/sim-ui.css?v=9" />
+</head>
+<body>
+  <main id="app" class="sim-stage" aria-label="AERO 3D Flight Simulator">
+    <canvas id="gl-canvas" class="sim-canvas"></canvas>
+    <canvas id="hud-canvas" class="hud-canvas" aria-hidden="true"></canvas>
+    <div id="vignette" class="sim-vignette" aria-hidden="true"></div>
+    <div id="callout-stack" class="callout-stack" aria-live="polite"></div>
+
+    <!-- ACTIVE FLIGHT HUD -->
+    <section id="hud" class="sim-hud hidden" aria-label="Flight Heads-Up Display">
+      <div class="hud-top-row">
+        <div class="hud-group">
+          <div class="hud-card">
+            <div class="hud-stat">
+              <span class="hud-label">SCORE</span>
+              <span id="hud-score" class="hud-value tabular">0</span>
+            </div>
+            <div class="hud-divider"></div>
+            <div class="hud-stat">
+              <span class="hud-label">RINGS</span>
+              <span id="hud-rings" class="hud-value accent-cyan tabular">0</span>
+            </div>
+            <div class="hud-divider" id="timer-divider"></div>
+            <div class="hud-stat" id="timer-stat">
+              <span class="hud-label">TIME</span>
+              <span id="hud-time" class="hud-value accent-gold tabular">55.0</span>
+            </div>
+            <div class="hud-divider"></div>
+            <div class="hud-stat">
+              <span class="hud-label">STREAK</span>
+              <span id="hud-streak" class="hud-value accent-cyan tabular">×1</span>
+            </div>
+          </div>
+
+          <div class="hud-card" id="hull-card">
+            <div class="hud-stat">
+              <span class="hud-label" id="hud-zone">ALPINE DAWN</span>
+              <div id="shield-pips" class="pips-row" aria-label="Airframe Integrity">
+                <span class="pip active"></span>
+                <span class="pip active"></span>
+                <span class="pip active"></span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="hud-group">
+          <button id="btn-cam" class="hud-btn" type="button" title="Switch Camera (C)">CAM: CHASE</button>
+          <button id="btn-recenter" class="hud-btn" type="button" title="Recenter Flight Yoke (R)">ZERO</button>
+          <button id="btn-mute" class="hud-btn" type="button" title="Toggle Sound (M)">SFX</button>
+          <button id="btn-pause" class="hud-btn" type="button" title="Settings &amp; Pause (P)">MENU</button>
+        </div>
+      </div>
+
+      <div class="hud-bottom-row">
+        <div class="pedal-zone">
+          <button id="btn-brake" class="pedal-btn pedal-brake" type="button" aria-label="Airbrake">
+            <span class="pedal-title">BRAKE</span>
+            <span class="pedal-sub">TIGHT TURN</span>
+          </button>
+        </div>
+
+        <div class="cluster-bar" aria-label="Flight Telemetry">
+          <div class="wheel-indicator" title="Bank Angle">
+            <svg id="yoke-svg" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <path d="M5 20 L14 20 L18 14 L22 20 L31 20" stroke="#22d3ee" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" />
+              <circle cx="18" cy="20" r="2.6" fill="#ffffff" />
+            </svg>
+          </div>
+
+          <div class="speed-readout">
+            <span id="hud-speed" class="speed-num tabular">380</span>
+            <span class="speed-unit">KTS</span>
+          </div>
+
+          <div class="hud-divider"></div>
+
+          <div class="hud-stat">
+            <span class="hud-label">ALTITUDE</span>
+            <span id="hud-alt" class="hud-value tabular">1,200 FT</span>
+          </div>
+
+          <div class="bar-gauge-wrap">
+            <div class="bar-gauge-row">
+              <span>AFTERBURNER</span>
+              <span id="hud-ab-txt" class="tabular">100%</span>
+            </div>
+            <div class="bar-track"><div id="bar-ab" class="bar-fill nitro"></div></div>
+            <div class="bar-gauge-row">
+              <span>G-LOAD</span>
+              <span id="hud-g-txt" class="tabular">1.0G</span>
+            </div>
+            <div class="bar-track"><div id="bar-g" class="bar-fill rpm"></div></div>
+          </div>
+        </div>
+
+        <div class="pedal-zone">
+          <button id="btn-boost" class="pedal-btn pedal-boost" type="button" aria-label="Afterburner Boost">
+            <span class="pedal-title">BURNER</span>
+            <span class="pedal-sub">MACH BOOST</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- START OVERLAY (OVER LIVE 3D ALPINE FLYBY) -->
+    <section id="screen-start" class="sim-overlay" aria-label="AERO Start Screen">
+      <div class="overlay-top">
+        <a class="back-pill" href="../../?v=9">← ARCADE HUB</a>
+        <div class="cast-pill">TV CAST READY · PHONE FLIGHT YOKE</div>
+      </div>
+
+      <div class="overlay-center">
+        <div class="rotate-banner">ROTATE PHONE SIDEWAYS TO HOLD LIKE A REAL FLIGHT YOKE ON TV</div>
+        <div class="sim-eyebrow">REAL-TIME 3D WEBGL · PITCH &amp; ROLL GYRO · FIGHTER COCKPIT HUD</div>
+        <h1 class="sim-title">AERO</h1>
+        <p class="sim-subtitle">
+          Project your phone to your TV and grip it like a fighter flight yoke. Roll through alpine valleys, pull up over snow peaks, skim turquoise ocean bays, and blast Mach afterburners through sky rings.
+        </p>
+      </div>
+
+      <div class="overlay-bottom">
+        <div class="control-guide">
+          <div class="guide-chip">Tilt Left/Right · <kbd>←</kbd><kbd>→</kbd> Roll</div>
+          <div class="guide-chip">Tilt Back/Fwd · <kbd>↑</kbd><kbd>↓</kbd> Pitch</div>
+          <div class="guide-chip">Right Thumb / <kbd>Space</kbd> Afterburner</div>
+          <div class="guide-chip"><kbd>C</kbd> Chase · Cockpit HUD · Nose</div>
+        </div>
+
+        <div class="start-actions">
+          <div class="mode-pills" role="radiogroup" aria-label="Flight Mode">
+            <button class="mode-pill active" type="button" data-mode="course">SKY COURSE</button>
+            <button class="mode-pill" type="button" data-mode="free">FREE FLIGHT</button>
+          </div>
+          <button id="btn-start" class="primary-cta aero" type="button">
+            <span>LAUNCH JET</span>
+            <span aria-hidden="true">→</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- PAUSE & SETTINGS MODAL -->
+    <div id="modal-pause" class="sim-modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Flight Settings">
+      <div class="sim-modal">
+        <div class="modal-header">
+          <h2 class="modal-title">FLIGHT DECK &amp; YOKE</h2>
+          <button id="btn-resume-top" class="hud-btn" type="button">✕</button>
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-label">Yoke Sensitivity</div>
+            <div class="setting-desc">How sharply the jet rolls &amp; pitches with phone tilt</div>
+          </div>
+          <input id="input-sens" class="range-input" type="range" min="0.6" max="1.7" step="0.05" value="1.0" />
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-label">Invert Pitch</div>
+            <div class="setting-desc">OFF = Flight Yoke (pull back to climb) · ON = Reverse</div>
+          </div>
+          <button id="toggle-invert" class="toggle-btn" type="button">OFF</button>
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-label">Camera View</div>
+            <div class="setting-desc">Cycle Chase, Fighter Cockpit HUD, or Nose Cam</div>
+          </div>
+          <button id="btn-modal-cam" class="toggle-btn" type="button">CHASE</button>
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-label">Fullscreen / Landscape Lock</div>
+            <div class="setting-desc">Best for mirroring your phone to a TV or monitor</div>
+          </div>
+          <button id="btn-fullscreen" class="toggle-btn" type="button">EXPAND</button>
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-label">Zero Neutral Yoke</div>
+            <div class="setting-desc">Set your current comfortable hold as level flight</div>
+          </div>
+          <button id="btn-modal-recenter" class="toggle-btn" type="button">CALIBRATE</button>
+        </div>
+
+        <div class="modal-actions">
+          <button id="btn-restart" class="secondary-cta" type="button">RESTART</button>
+          <button id="btn-resume" class="primary-cta aero" type="button">RESUME FLIGHT</button>
+        </div>
+        <div class="modal-actions" style="margin-top: 10px;">
+          <a class="secondary-cta" href="../../?v=9">← BACK TO MOTION ARCADE</a>
+        </div>
+      </div>
+    </div>
+
+    <!-- GAME OVER MODAL -->
+    <div id="modal-gameover" class="sim-modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Sortie Complete">
+      <div class="sim-modal">
+        <div class="modal-header">
+          <h2 id="over-title" class="modal-title">SORTIE COMPLETE</h2>
+          <span id="over-badge" class="cast-pill">ALPINE DAWN</span>
+        </div>
+
+        <div class="stats-grid">
+          <div class="stat-box">
+            <span class="hud-label">FINAL SCORE</span>
+            <div id="over-score" class="hud-value accent-gold tabular">0</div>
+          </div>
+          <div class="stat-box">
+            <span class="hud-label">BEST SCORE</span>
+            <div id="over-best" class="hud-value tabular">0</div>
+          </div>
+          <div class="stat-box">
+            <span class="hud-label">RINGS CLEARED</span>
+            <div id="over-rings" class="hud-value accent-cyan tabular">0</div>
+          </div>
+          <div class="stat-box">
+            <span class="hud-label">MAX SPEED / ROLLS</span>
+            <div id="over-extra" class="hud-value tabular">0 KTS · 0</div>
+          </div>
+        </div>
+
+        <div class="modal-actions">
+          <a class="secondary-cta" href="../../?v=9">ARCADE HUB</a>
+          <button id="btn-play-again" class="primary-cta aero" type="button">FLY AGAIN →</button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script type="module" src="./game.js?v=9"></script>
+</body>
+</html>

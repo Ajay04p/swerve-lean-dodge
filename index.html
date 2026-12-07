@@ -4,12 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#07090c" />
-  <meta name="description" content="Free on-device phone-camera 3D motion arcade games. Play SLASH, SWERVE, and STRIKE instantly in your browser with Real Human Neon Hologram visuals, zero installs, and 100% camera privacy." />
-  <title>MOTION ARCADE — Free Camera Games</title>
+  <meta name="description" content="Free on-device phone-sensor & camera 3D arcade games. Cast your phone to a TV to drive APEX and fly AERO with real gyroscope controls, or play SLASH, SWERVE, and STRIKE with camera motion." />
+  <title>MOTION ARCADE — Free Phone Sensor &amp; Camera Games</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:ital,wght@0,600;0,700;1,700&family=JetBrains+Mono:wght@500;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./hub.css?v=8" />
+  <link rel="stylesheet" href="./hub.css?v=9" />
 </head>
 <body>
   <canvas id="hub-bg-canvas" class="hub-bg-canvas" aria-hidden="true"></canvas>
@@ -21,7 +21,7 @@
         <div class="brand-mark" aria-hidden="true">M</div>
         <div>
           <div class="brand-name">MOTION ARCADE</div>
-          <div class="brand-sub">FREE ON-DEVICE CAMERA GAMES</div>
+          <div class="brand-sub">PHONE SENSOR SIMS &amp; CAMERA GAMES</div>
         </div>
       </div>
 
@@ -35,18 +35,128 @@
     </header>
 
     <section class="hub-hero">
-      <span class="hero-eyebrow">ZERO INSTALL · 100% PRIVATE · FREE FOREVER</span>
-      <h1 class="hub-title">PLAY WITH YOUR BODY.</h1>
+      <span class="hero-eyebrow">ZERO INSTALL · 100% ON-DEVICE · TV CAST READY</span>
+      <h1 class="hub-title">PLAY WITH YOUR MOTION.</h1>
       <div class="hub-slash" aria-hidden="true"></div>
       <p class="hub-desc">
-        Step in front of your phone camera—become a real neon hologram, slice 3D crystals, lean through tunnels, and punch targets 100% on-device. Every game includes Touch &amp; Keyboard Practice Mode.
+        Cast your phone screen to a TV and hold it like a real steering wheel or flight yoke in 3D WebGL—or step in front of your camera to slice, lean, and punch 100% on-device.
       </p>
     </section>
 
     <main>
       <div class="section-head">
-        <h2 class="section-title">PLAYABLE NOW</h2>
-        <span class="section-meta">3 Games Live</span>
+        <h2 class="section-title">NEW · PHONE SENSOR 3D SIMS (TV CAST READY)</h2>
+        <span class="section-meta">Hold phone sideways · Gyro + Accelerometer</span>
+      </div>
+
+      <div class="sims-grid">
+        <!-- Sim 1: APEX (3D Real Driving Sim) -->
+        <article class="game-card card-apex">
+          <div class="card-art art-apex">
+            <span class="card-live-badge">NEW · 3D WEBGL</span>
+            <span id="badge-best-apex" class="card-best-badge tabular">NEW</span>
+            <svg viewBox="0 0 460 180" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <!-- Sunset Sun -->
+              <circle cx="130" cy="76" r="28" fill="#ffe299" fill-opacity="0.92" />
+              <!-- Ocean left & Terracotta cliffs right -->
+              <path d="M0 102 L196 102 L120 180 L0 180 Z" fill="#0d5682" fill-opacity="0.88" />
+              <path d="M266 102 L322 54 L390 74 L460 36 L460 180 L345 180 Z" fill="#7c3e2a" />
+              <path d="M322 54 L360 102 L460 102 L460 36 L390 74 Z" fill="#a85538" fill-opacity="0.7" />
+              <!-- Curving 3D Coastal Highway -->
+              <path d="M196 102 Q232 102 266 102 L380 180 L76 180 Z" fill="#272c35" />
+              <path d="M226 102 L222 180 M234 102 L238 180" stroke="#f5b82e" stroke-width="2.5" />
+              <path d="M168 134 L148 164 M292 134 L312 164" stroke="#ffffff" stroke-opacity="0.75" stroke-width="2" stroke-dasharray="10 10" />
+              <!-- Sculpted Red GT Supercar -->
+              <g transform="translate(230 144)">
+                <ellipse cx="0" cy="18" rx="52" ry="9" fill="#05070a" fill-opacity="0.6" />
+                <path d="M-42 12 L-38 -4 L-22 -14 L22 -14 L38 -4 L42 12 Z" fill="#e83b1c" stroke="#ff964f" stroke-width="1.4" />
+                <path d="M-20 -13 L-13 -22 L13 -22 L20 -13 Z" fill="#0d1b2a" stroke="#94a3b8" stroke-width="1" />
+                <!-- GT Wing -->
+                <rect x="-34" y="-17" width="68" height="4" rx="1.5" fill="#181c24" />
+                <!-- Glowing LED Tail Bar -->
+                <rect x="-35" y="-1" width="70" height="5" rx="2" fill="#ff1e2d" />
+                <rect x="-26" y="0.5" width="52" height="2" rx="1" fill="#ffd6d6" />
+              </g>
+            </svg>
+          </div>
+
+          <div class="card-body">
+            <div class="card-title-row">
+              <h3 class="card-title">APEX</h3>
+              <span class="card-mode">STEERING WHEEL SIM</span>
+            </div>
+            <p class="card-desc">
+              Hold your phone sideways like a real steering wheel and mirror to your TV. Carve curving sunlit coastal highways, thread traffic for Close-Pass combos, and switch between Chase, 3D Steering-Wheel Cockpit, and Hood cams.
+            </p>
+            <div class="tag-row">
+              <span class="tag">GYRO WHEEL</span>
+              <span class="tag">3D COCKPIT</span>
+              <span class="tag">4 SUNSET BIOMES</span>
+              <span class="tag">HIGHWAY &amp; FREE CRUISE</span>
+            </div>
+            <a class="play-cta cta-apex" href="./games/apex/?v=9">
+              <span>DRIVE APEX</span>
+              <span aria-hidden="true">→</span>
+            </a>
+          </div>
+        </article>
+
+        <!-- Sim 2: AERO (3D Real Flight Sim) -->
+        <article class="game-card card-aero">
+          <div class="card-art art-aero">
+            <span class="card-live-badge">NEW · 3D WEBGL</span>
+            <span id="badge-best-aero" class="card-best-badge tabular">NEW</span>
+            <svg viewBox="0 0 460 180" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <!-- Alpine Snow Peaks -->
+              <path d="M0 118 L72 62 L136 106 L218 46 L296 108 L368 58 L460 116 L460 180 L0 180 Z" fill="#1c4966" />
+              <path d="M218 46 L246 74 L218 68 L194 78 Z" fill="#f1f5f9" />
+              <path d="M72 62 L92 80 L72 75 L54 82 Z" fill="#e2e8f0" />
+              <path d="M368 58 L390 78 L366 74 L348 80 Z" fill="#f1f5f9" />
+              <!-- Ocean Fjord -->
+              <rect x="0" y="114" width="460" height="66" fill="#09638f" fill-opacity="0.72" />
+              <!-- Glowing Cyan Sky Ring -->
+              <ellipse cx="326" cy="84" rx="36" ry="36" stroke="#22d3ee" stroke-width="5" />
+              <ellipse cx="326" cy="84" rx="18" ry="18" stroke="#fef08a" stroke-opacity="0.85" stroke-width="2" />
+              <!-- Wingtip Vapor Contrails -->
+              <path d="M40 132 Q110 118 168 96" stroke="#e0f2fe" stroke-opacity="0.55" stroke-width="2.5" stroke-linecap="round" />
+              <path d="M78 158 Q148 140 202 114" stroke="#e0f2fe" stroke-opacity="0.55" stroke-width="2.5" stroke-linecap="round" />
+              <!-- Fighter Jet Banking -->
+              <g transform="translate(186 100) rotate(-18)">
+                <path d="M-36 10 L44 -4 L-30 -12 L-18 0 Z" fill="#e2e8f0" stroke="#94a3b8" stroke-width="1.2" />
+                <path d="M-16 -2 L-38 -28 L-6 -6 L-10 6 L-36 28 L-16 4 Z" fill="#cbd5e1" />
+                <ellipse cx="8" cy="-3" rx="11" ry="3.6" fill="#0c2238" />
+                <!-- Afterburner Flame -->
+                <path d="M-32 -2 L-64 0 L-32 4 Z" fill="#38bdf8" />
+                <path d="M-32 -1 L-50 0.5 L-32 2.5 Z" fill="#fef08a" />
+              </g>
+            </svg>
+          </div>
+
+          <div class="card-body">
+            <div class="card-title-row">
+              <h3 class="card-title">AERO</h3>
+              <span class="card-mode">FLIGHT YOKE SIM</span>
+            </div>
+            <p class="card-desc">
+              Grip your phone like a fighter jet yoke on your TV. Pitch and roll through alpine valleys and ocean fjords, blast Mach afterburners through glowing sky rings, and toggle a live Fighter Cockpit Glass HUD.
+            </p>
+            <div class="tag-row">
+              <span class="tag">PITCH &amp; ROLL GYRO</span>
+              <span class="tag">FIGHTER HUD</span>
+              <span class="tag">BARREL ROLLS</span>
+              <span class="tag">COURSE &amp; FREE FLIGHT</span>
+            </div>
+            <a class="play-cta cta-aero" href="./games/aero/?v=9">
+              <span>FLY AERO</span>
+              <span aria-hidden="true">→</span>
+            </a>
+          </div>
+        </article>
+      </div>
+
+      <div class="section-head">
+        <h2 class="section-title">CAMERA MOTION GAMES</h2>
+        <span class="section-meta">On-device MediaPipe Pose · 3 Games Live</span>
       </div>
 
       <div class="games-grid">
@@ -223,11 +333,11 @@
     </main>
 
     <footer class="hub-footer">
-      <span>100% On-Device MediaPipe Pose &amp; Segmentation · Camera feed never leaves your device</span>
-      <span>Free Web Arcade · iOS Safari, Android Chrome &amp; Desktop</span>
+      <span>100% On-Device Gyroscope, Three.js WebGL &amp; MediaPipe Pose · Zero server lag</span>
+      <span>Free Web Arcade · Cast to TV · iOS Safari, Android Chrome &amp; Desktop</span>
     </footer>
   </div>
 
-  <script type="module" src="./hub.js?v=8"></script>
+  <script type="module" src="./hub.js?v=9"></script>
 </body>
 </html>

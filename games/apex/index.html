@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#070b11" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="description" content="APEX — Real 3D Coastal Highway Steering-Wheel Driving Simulator. Cast your phone screen to a TV and steer with your phone gyroscope." />
+  <title>APEX — 3D Steering-Wheel Driving Sim</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:ital,wght@0,600;0,700;1,700&family=JetBrains+Mono:wght@500;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../../shared/sim-ui.css?v=9" />
+</head>
+<body>
+  <main id="app" class="sim-stage" aria-label="APEX 3D Driving Simulator">
+    <canvas id="gl-canvas" class="sim-canvas"></canvas>
+    <div id="vignette" class="sim-vignette" aria-hidden="true"></div>
+    <div id="callout-stack" class="callout-stack" aria-live="polite"></div>
+
+    <!-- ACTIVE GAMEPLAY HUD -->
+    <section id="hud" class="sim-hud hidden" aria-label="Driving Heads-Up Display">
+      <div class="hud-top-row">
+        <div class="hud-group">
+          <div class="hud-card">
+            <div class="hud-stat">
+              <span class="hud-label">SCORE</span>
+              <span id="hud-score" class="hud-value tabular">0</span>
+            </div>
+            <div class="hud-divider"></div>
+            <div class="hud-stat">
+              <span class="hud-label">DIST</span>
+              <span id="hud-dist" class="hud-value tabular">0.0 km</span>
+            </div>
+            <div class="hud-divider" id="timer-divider"></div>
+            <div class="hud-stat" id="timer-stat">
+              <span class="hud-label">TIME</span>
+              <span id="hud-time" class="hud-value accent-gold tabular">45.0</span>
+            </div>
+            <div class="hud-divider"></div>
+            <div class="hud-stat">
+              <span class="hud-label">COMBO</span>
+              <span id="hud-combo" class="hud-value accent-orange tabular">×1</span>
+            </div>
+          </div>
+
+          <div class="hud-card" id="hull-card">
+            <div class="hud-stat">
+              <span class="hud-label" id="hud-zone">PACIFIC COAST</span>
+              <div id="shield-pips" class="pips-row" aria-label="Car Integrity">
+                <span class="pip active"></span>
+                <span class="pip active"></span>
+                <span class="pip active"></span>
+                <span class="pip active"></span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="hud-group">
+          <button id="btn-cam" class="hud-btn" type="button" title="Switch Camera (C)">CAM: CHASE</button>
+          <button id="btn-recenter" class="hud-btn" type="button" title="Recenter Steering Wheel (R)">ZERO</button>
+          <button id="btn-mute" class="hud-btn" type="button" title="Toggle Sound (M)">SFX</button>
+          <button id="btn-pause" class="hud-btn" type="button" title="Settings &amp; Pause (P)">MENU</button>
+        </div>
+      </div>
+
+      <div class="hud-bottom-row">
+        <div class="pedal-zone">
+          <button id="btn-brake" class="pedal-btn pedal-brake" type="button" aria-label="Brake and Drift">
+            <span class="pedal-title">BRAKE</span>
+            <span class="pedal-sub">DRIFT</span>
+          </button>
+        </div>
+
+        <div class="cluster-bar" aria-label="Speedometer and Telemetry">
+          <div class="wheel-indicator" title="Steering Wheel Angle">
+            <svg id="wheel-svg" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <circle cx="18" cy="18" r="13.5" stroke="#e2e8f0" stroke-width="2.8" />
+              <path d="M18 4.5 L18 8.5" stroke="#ff6b2b" stroke-width="3.2" stroke-linecap="round" />
+              <path d="M6.5 18 L14 18 M22 18 L29.5 18 M18 22 L18 30.5" stroke="#94a3b8" stroke-width="2.4" stroke-linecap="round" />
+              <circle cx="18" cy="18" r="3.4" fill="#ff6b2b" />
+            </svg>
+          </div>
+
+          <div class="gear-badge tabular" id="hud-gear">1</div>
+
+          <div class="speed-readout">
+            <span id="hud-speed" class="speed-num tabular">0</span>
+            <span class="speed-unit">KM/H</span>
+          </div>
+
+          <div class="bar-gauge-wrap">
+            <div class="bar-gauge-row">
+              <span>RPM</span>
+              <span id="hud-rpm-txt" class="tabular">1.2K</span>
+            </div>
+            <div class="bar-track"><div id="bar-rpm" class="bar-fill rpm"></div></div>
+            <div class="bar-gauge-row">
+              <span>NITRO</span>
+              <span id="hud-nitro-txt" class="tabular">100%</span>
+            </div>
+            <div class="bar-track"><div id="bar-nitro" class="bar-fill nitro"></div></div>
+          </div>
+        </div>
+
+        <div class="pedal-zone">
+          <button id="btn-gas" class="pedal-btn pedal-gas hidden" type="button" aria-label="Accelerator">
+            <span class="pedal-title">GAS</span>
+            <span class="pedal-sub">HOLD</span>
+          </button>
+          <button id="btn-boost" class="pedal-btn pedal-boost" type="button" aria-label="Nitro Boost">
+            <span class="pedal-title">NITRO</span>
+            <span class="pedal-sub">BOOST</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- START OVERLAY (OVER LIVE 3D COASTAL HIGHWAY) -->
+    <section id="screen-start" class="sim-overlay" aria-label="APEX Start Screen">
+      <div class="overlay-top">
+        <a class="back-pill" href="../../?v=9">← ARCADE HUB</a>
+        <div class="cast-pill">TV CAST READY · PHONE STEERING WHEEL</div>
+      </div>
+
+      <div class="overlay-center">
+        <div class="rotate-banner">ROTATE PHONE SIDEWAYS FOR BEST STEERING WHEEL &amp; TV PROJECTION</div>
+        <div class="sim-eyebrow">REAL-TIME 3D WEBGL · GYRO STEERING · COCKPIT &amp; CHASE CAM</div>
+        <h1 class="sim-title">APEX</h1>
+        <p class="sim-subtitle">
+          Mirror your phone to your TV or monitor and hold it sideways like a real steering wheel. Carve sunlit coastal highways, thread traffic for Close-Pass combos, and fire Nitro through canyon sunsets.
+        </p>
+      </div>
+
+      <div class="overlay-bottom">
+        <div class="control-guide">
+          <div class="guide-chip">Tilt Phone / <kbd>←</kbd><kbd>→</kbd> Steer</div>
+          <div class="guide-chip">Right Thumb / <kbd>Space</kbd> Nitro</div>
+          <div class="guide-chip">Left Thumb / <kbd>↓</kbd> Brake</div>
+          <div class="guide-chip"><kbd>C</kbd> Chase · Cockpit · Hood</div>
+        </div>
+
+        <div class="start-actions">
+          <div class="mode-pills" role="radiogroup" aria-label="Driving Mode">
+            <button class="mode-pill active" type="button" data-mode="arcade">HIGHWAY RUN</button>
+            <button class="mode-pill" type="button" data-mode="free">FREE CRUISE</button>
+          </div>
+          <button id="btn-start" class="primary-cta apex" type="button">
+            <span>START ENGINE</span>
+            <span aria-hidden="true">→</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- PAUSE & SETTINGS MODAL -->
+    <div id="modal-pause" class="sim-modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Driving Settings">
+      <div class="sim-modal">
+        <div class="modal-header">
+          <h2 class="modal-title">GARAGE &amp; CONTROLS</h2>
+          <button id="btn-resume-top" class="hud-btn" type="button">✕</button>
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-label">Steering Sensitivity</div>
+            <div class="setting-desc">Adjust phone tilt angle for full lock</div>
+          </div>
+          <input id="input-sens" class="range-input" type="range" min="0.6" max="1.7" step="0.05" value="1.0" />
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-label">Auto-Throttle</div>
+            <div class="setting-desc">Keep both hands on wheel; turn off for manual Gas pedal</div>
+          </div>
+          <button id="toggle-autogas" class="toggle-btn on" type="button">ON</button>
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-label">Camera View</div>
+            <div class="setting-desc">Cycle Chase, 3D Steering Wheel Cockpit, or Hood Cam</div>
+          </div>
+          <button id="btn-modal-cam" class="toggle-btn" type="button">CHASE</button>
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-label">Fullscreen / Landscape Lock</div>
+            <div class="setting-desc">Best for casting phone screen to a TV or monitor</div>
+          </div>
+          <button id="btn-fullscreen" class="toggle-btn" type="button">EXPAND</button>
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-label">Zero Neutral Wheel</div>
+            <div class="setting-desc">Recalibrate straight-ahead phone angle right now</div>
+          </div>
+          <button id="btn-modal-recenter" class="toggle-btn" type="button">CALIBRATE</button>
+        </div>
+
+        <div class="modal-actions">
+          <button id="btn-restart" class="secondary-cta" type="button">RESTART</button>
+          <button id="btn-resume" class="primary-cta apex" type="button">RESUME DRIVE</button>
+        </div>
+        <div class="modal-actions" style="margin-top: 10px;">
+          <a class="secondary-cta" href="../../?v=9">← BACK TO MOTION ARCADE</a>
+        </div>
+      </div>
+    </div>
+
+    <!-- GAME OVER MODAL -->
+    <div id="modal-gameover" class="sim-modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Run Complete">
+      <div class="sim-modal">
+        <div class="modal-header">
+          <h2 id="over-title" class="modal-title">CHECKERED FLAG</h2>
+          <span id="over-badge" class="cast-pill">HIGHWAY RUN</span>
+        </div>
+
+        <div class="stats-grid">
+          <div class="stat-box">
+            <span class="hud-label">FINAL SCORE</span>
+            <div id="over-score" class="hud-value accent-gold tabular">0</div>
+          </div>
+          <div class="stat-box">
+            <span class="hud-label">BEST SCORE</span>
+            <div id="over-best" class="hud-value tabular">0</div>
+          </div>
+          <div class="stat-box">
+            <span class="hud-label">DISTANCE</span>
+            <div id="over-dist" class="hud-value tabular">0.0 km</div>
+          </div>
+          <div class="stat-box">
+            <span class="hud-label">TOP SPEED / PASSES</span>
+            <div id="over-extra" class="hud-value accent-orange tabular">0 km/h · 0</div>
+          </div>
+        </div>
+
+        <div class="modal-actions">
+          <a class="secondary-cta" href="../../?v=9">ARCADE HUB</a>
+          <button id="btn-play-again" class="primary-cta apex" type="button">DRIVE AGAIN →</button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script type="module" src="./game.js?v=9"></script>
+</body>
+</html>
